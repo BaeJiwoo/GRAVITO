@@ -1,70 +1,59 @@
 # AGENTS.md — GRAVITO 작업 지침
 
-이 문서는 이 저장소에서 작업하는 사람과 AI 에이전트가 지켜야 할 규칙이다.
-원본 요구사항은 `gravity_puzzle_prompt_v2.md`이며, 충돌하면 원본 요구사항이 우선한다.
+원래 요구사항은 `gravity_puzzle_prompt_v2.md`(v1), 현재 게임 설계는 `GAME_DESIGN.md`(v2: 우주 탐사선 발사 퍼즐).
 
 ## 핵심 원칙
 
-1. **물리와 시각화는 분리한다.**
-   - 물리(`Scripts/Physics`)는 XY 평면(Z = 0)의 Rigidbody2D로만 동작한다.
-   - 시각화(`Scripts/Visual`)는 물리 상태를 *읽기만* 한다. 물리 코드는 시각화 코드를 참조하지 않는다.
-   - `VisualSettings.Enabled = false`로 시각화를 꺼도 게임 결과가 같아야 한다.
-2. **표면 높이는 단 하나의 API로 얻는다.** `GravityFieldSurface.SampleHeight(Vector2)`.
-   격자, 공, 그림자, 궤적, 예상 경로, 중력원 구체, 장애물 받침, 포털은 모두 이 함수를 쓴다.
-   높이 → 월드 Z 변환은 `GravityFieldSurface.ToSurface()` 하나로 통일한다 (`z = -height`).
-3. **화면 → 월드 변환은 카메라 Ray와 Z = 0 평면의 교차로 한다.** `ScreenToWorldPoint` 금지.
-   `CameraRig.ScreenToPlane()`을 사용한다.
-4. **수동 Inspector 설정 없이 실행 가능해야 한다.** 씬은 `GRAVITO > Bootstrap` 메뉴(또는 최초 로드 시 자동)로 생성한다.
-   새 컴포넌트는 기본값만으로 동작하게 만든다.
-5. **외부 유료 에셋 금지.** 비주얼은 Mesh / Material / Shader로 절차적으로 만든다. 셰이더는
-   `Assets/GRAVITO/Resources/Shaders`에 두어 빌드에 포함되게 한다.
-6. **매 프레임 GC Allocation 금지.** Update/LateUpdate/FixedUpdate 안에서 `new` 배열, LINQ, 문자열 결합을 피한다
-   (UI 텍스트는 값이 바뀔 때만 갱신).
+1. **비행은 오직 `Gravito.Sim.FlightSim`으로 계산한다.** 예상 경로(TrajectoryPreview)와 실제 비행(MissionManager)은
+   같은 `Launch/Step`을 같은 고정 스텝(h = 0.005 s, 틱당 4 스텝)으로 호출한다. 다른 곳에서 위치를 적분하지 않는다.
+   이것이 깨지면 "보이는 경로 = 실제 결과"가 깨지고 퍼즐이 불공정해진다.
+2. **Sim / Data 폴더는 순수 C#**: `UnityEngine.Vector2`(데이터 타입)와 `System.Math`만 쓴다. MonoBehaviour, Mathf, Time 금지.
+   헤드리스 러너(`Tools/simtest`)가 같은 소스를 Mono로 컴파일한다.
+3. **물리는 시각화·오디오를 참조하지 않는다.** 시각화와 오디오(`MissionAudio`)는 MissionManager의 상태와 이벤트만 읽는다.
+   시각 상태는 `SpaceView`(보간된 시간·위치)에서 읽고, 표면 높이는 `GravityFieldSurface.SampleHeight / ToSurface`(z = −height) 하나로 통일.
+4. **스테이지를 바꾸면 반드시 검증한다**: `Tools/simtest/run.sh verify` —
+   학습 스테이지는 그 장의 도구 없이 풀리면 안 되고, 모든 기준 해답(`ReferenceSolutions.cs`)이 도킹해야 한다.
+   성공률은 `run.sh search <id> 20000 1`로 다시 재고 `GAME_DESIGN.md` 표를 갱신한다.
+5. 수동 Inspector 설정 없이 실행 가능해야 한다. 씬은 `GravitoBootstrap`(버전 상수 `Version`)이 생성하며,
+   씬 구조를 바꾸면 `Version`을 올린다. 생성 씬은 git에 넣지 않는다.
+6. 외부 유료 에셋 금지(원래 요구사항). 비주얼은 전부 절차적 Mesh/Shader이고, 셰이더는 `Resources/Shaders`, 소리는 `Resources/Audio`에 둔다.
+   새 에셋을 넣으면 출처를 ROADMAP에 적는다.
+7. 매 프레임 GC 할당 금지(UI 문자열은 값이 바뀔 때만).
 
-## 작업 방식
-
-- Phase 단위로 커밋한다. 커밋 메시지는 `Phase N: 요약` 형식.
-- 구현하지 않은 기능을 완료로 기록하지 않는다. `ROADMAP.md` 체크박스는 실제 상태만 반영한다.
-- Unity Editor에서 검증하지 못한 항목은 `ROADMAP.md`의 "미검증" 표시를 유지한다.
-- 과도한 설계보다 플레이 가능한 결과를 우선한다.
-
-## 폴더 구조
+## 폴더
 
 ```
 Assets/GRAVITO/
-  Scripts/Core       GameManager, StageManager, StageDefinition, StageLibrary, GravitoSceneBuilder
-  Scripts/Physics    GravityMath, GravityManager, GravitySource, BallController, BallSpawner,
-                     ObstacleController, GoalController
-  Scripts/Visual     GravityFieldSurface, GravityFieldRenderer, BallVisual, TrajectoryRenderer,
-                     TrajectoryPredictor, GravitySourceVisual, ObstacleVisual, GoalVisual,
-                     BackgroundRenderer, BloomEffect, VisualLibrary, VisualSettings
-  Scripts/Input      InputController
-  Scripts/CameraRig  CameraRig
-  Scripts/UI         UIController, UIFactory, SafeAreaFitter
-  Editor             GravitoBootstrap (씬 생성, 빌드 설정)
-  Resources/Shaders  절차적 셰이더
-Tools/                Unity 밖 검증 도구 (stubcheck, stagesim, bench) — Unity 프로젝트에 포함되지 않음
+  Scripts/Sim        FlightSim, SimWorld, SimTypes (BodyDef, BodyMotion, FlightPlan, FlightState …)
+  Scripts/Data       StageDefinition, StageLibrary, MissionRules
+  Scripts/Core       MissionManager, Progress, GravitoSceneBuilder, DevPlayCommands
+  Scripts/Input      MissionInput
+  Scripts/Visual     SpaceView, SpaceVisuals, TrajectoryPreview, GravityFieldSurface/Renderer, BloomEffect,
+                     BackgroundRenderer, VisualLibrary, VisualSettings, DebugTools
+  Scripts/UI         MissionHUD, UIFactory, SafeAreaFitter
+  Scripts/Audio      MissionAudio (씬 로드 후 MissionManager에 스스로 부착)
+  Scripts/CameraRig  CameraRig (스테이지 내용 범위 프레이밍, 화면 → Z=0 평면 Raycast)
+  Resources/Shaders  커스텀 Unlit 셰이더 (Built-in RP)
+  Resources/Audio    배경음악·효과음 wav
+  Editor             GravitoBootstrap, DevHarness/ (별도 asmdef — 게임 코드가 깨져도 로그를 남김)
+Tools/simtest        헤드리스 테스트·스테이지 검증·탐색 (run.sh tests | verify | search | path)
+Tools/stubcheck      Unity API 스텁 타입 검사 (새 Unity API를 쓰면 UnityStubs.cs에 추가)
+Tools/bench          격자 변형 마이크로 벤치
+Recordings/          Unity Recorder 출력 (git 제외)
 ```
 
-## 검증 절차 (Unity 없이)
+## Unity에서 자동 검증하기 (에디터가 열려 있을 때)
 
-1. `Tools/stubcheck/check.sh` — 새 Unity API를 쓰면 `UnityStubs.cs`에 실제 Unity와 같은 시그니처로 추가한다.
-2. 물리 상수나 스테이지 배치를 바꾸면 `Tools/stagesim`의 상수/레이아웃도 같이 바꾸고 풀이 가능성을 다시 확인한다.
+1. 파일을 바꾼 뒤 `Temp/gravito_cmd.txt`에 `refresh` → `Logs/gravito_compile.log`에서 에러 확인.
+2. `play` → `tick 900`(에디터가 포커스가 없어도 프레임을 진행) → `Temp/gravito_play.txt`에 플레이 명령
+   (`stage 3` / `start` / `window 5.784` / `aim 335.76 0.877` / `launch`) → `Logs/gravito_play.log`의 RESULT 확인.
+3. `shot Temp/shots/x.png [w h]`로 카메라+UI 캡처(포커스 불필요). 런타임 오류는 `Logs/gravito_console.log`.
+4. 끝나면 `tick 0`, `stop`.
+5. **별 기록(PlayerPrefs)은 사람이 플레이한 기록일 수 있다.** 자동 플레이는 별을 채우고, `GRAVITO/Reset Progress`는 전부 지운다.
+   `Logs/gravito_play.log`에 사람이 플레이한 RESULT가 있으면 자동 플레이·초기화 전에 사용자에게 확인한다.
 
-## 좌표 규약
+## 작업 방식
 
-| 항목 | 규약 |
-|---|---|
-| 게임 평면 | 월드 XY, Z = 0 |
-| 아래 방향 | -Y (화면 아래, 카메라에 가까운 쪽) |
-| 높이 h | `SampleHeight` 반환값. 중력원 근처 h < 0 (깔때기), 반중력원 근처 h > 0 (언덕) |
-| 시각 Z | `z = -h`. 깔때기는 +Z(카메라에서 멀어짐), 언덕은 -Z(카메라 쪽) |
-| 카메라 | -Z 쪽, -Y 쪽에서 평면을 `tiltAngle`(기본 48°)로 내려다봄 |
-
-## 레이어 사용
-
-추가 레이어를 만들지 않기 위해 기본 레이어를 사용한다.
-
-- Default(0): 장애물 — 예상 경로 CircleCast 대상
-- TransparentFX(1): 목표 지점 트리거
-- Ignore Raycast(2): 공 — 예상 경로 계산에서 제외
+- 커밋은 기능 단위로 나누고 메시지는 한국어 요약.
+- 구현·검증하지 않은 것을 완료로 쓰지 않는다. Unity에서 확인한 것과 헤드리스로만 확인한 것을 구분해 기록한다(ROADMAP).
+- 다른 사람이나 도구가 바꾼 파일을 덮어쓰지 않는다. 동기화 전에 PC 쪽 변경(시각·내용)을 먼저 확인한다.
