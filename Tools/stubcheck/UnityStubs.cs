@@ -265,12 +265,13 @@ namespace UnityEngine
 
     public static class Time
     {
-        public static float deltaTime, unscaledDeltaTime, fixedDeltaTime, time, unscaledTime, timeScale, realtimeSinceStartup, smoothDeltaTime;
+        public static float deltaTime, unscaledDeltaTime, fixedDeltaTime, time, unscaledTime, timeScale, realtimeSinceStartup, smoothDeltaTime, fixedTime;
         public static int frameCount;
     }
     public static class Application
     {
-        public static bool isPlaying, isMobilePlatform, isEditor;
+        public static bool isPlaying, isMobilePlatform, isEditor, runInBackground;
+        public static event UnityEngine.LogCallback logMessageReceivedThreaded;
         public static int targetFrameRate;
         public static RuntimePlatform platform;
     }
@@ -318,7 +319,7 @@ namespace UnityEngine
     }
     public struct Touch { public int fingerId; public Vector2 position; public TouchPhase phase; }
     public enum TouchPhase { Began, Moved, Stationary, Ended, Canceled }
-    public enum KeyCode { None, Space, R, V, Delete, Backspace, Alpha1, Alpha2, Alpha3, Escape, P, Tab, LeftShift, F, B, LeftBracket, RightBracket }
+    public enum KeyCode { None, Space, R, V, Delete, Backspace, Alpha1, Alpha2, Alpha3, Escape, P, Tab, LeftShift, RightShift, F, B, N, F1, LeftBracket, RightBracket, LeftArrow, RightArrow, UpArrow, DownArrow, Comma, Period, Return }
 
     public class Camera : Behaviour
     {
@@ -333,11 +334,28 @@ namespace UnityEngine
         public Vector3 WorldToViewportPoint(Vector3 p) { return p; }
         public Vector3 WorldToScreenPoint(Vector3 p) { return p; }
         public Vector3 ViewportToWorldPoint(Vector3 p) { return p; }
+        public RenderTexture targetTexture;
+        public void Render() { }
     }
     public enum CameraClearFlags { Skybox, SolidColor, Depth, Nothing }
     [Flags] public enum DepthTextureMode { None = 0, Depth = 1 }
     public struct Ray { public Vector3 origin, direction; public Ray(Vector3 o, Vector3 d) { origin = o; direction = d; } public Vector3 GetPoint(float t) { return origin; } }
     public struct Plane { public Plane(Vector3 n, float d) { } public bool Raycast(Ray r, out float e) { e = 0; return false; } }
+
+    // ---- audio
+    public sealed class AudioClip : Object { }
+    public sealed class AudioListener : Behaviour { }
+    public sealed class AudioSource : Behaviour
+    {
+        public AudioClip clip { get; set; }
+        public bool loop { get; set; }
+        public bool playOnAwake { get; set; }
+        public float spatialBlend { get; set; }
+        public float volume { get; set; }
+        public void Play() { }
+        public void Stop() { }
+        public void PlayOneShot(AudioClip clip) { }
+    }
 
     // ---- 2D physics
     public class Rigidbody2D : Component
@@ -423,13 +441,18 @@ namespace UnityEngine
         public void SetPixels(Color[] c) { }
         public void Apply() { }
         public void Apply(bool a, bool b) { }
+        public void ReadPixels(Rect r, int x, int y) { }
+        public byte[] EncodeToPNG() { return null; }
         public static Texture2D whiteTexture;
     }
-    public enum TextureFormat { RGBA32, ARGB32, Alpha8 }
+    public enum TextureFormat { RGBA32, ARGB32, Alpha8, RGB24 }
     public enum FilterMode { Point, Bilinear, Trilinear }
     public enum TextureWrapMode { Repeat, Clamp }
     public class RenderTexture : Texture
     {
+        public RenderTexture(int w, int h, int d, RenderTextureFormat f) { }
+        public static RenderTexture active;
+        public void Release() { }
         public static RenderTexture GetTemporary(int w, int h, int d, RenderTextureFormat f) { return null; }
         public static void ReleaseTemporary(RenderTexture r) { }
         public RenderTextureFormat format;
@@ -572,7 +595,7 @@ namespace UnityEngine
     {
         public static bool ScreenPointToLocalPointInRectangle(RectTransform r, Vector2 s, Camera c, out Vector2 l) { l = new Vector2(); return false; }
     }
-    public class Canvas : Behaviour { public RenderMode renderMode; public int sortingOrder; public bool pixelPerfect; public float scaleFactor; public static void ForceUpdateCanvases() { } }
+    public class Canvas : Behaviour { public RenderMode renderMode; public int sortingOrder; public bool pixelPerfect, isRootCanvas; public float scaleFactor, planeDistance; public Camera worldCamera; public static void ForceUpdateCanvases() { } }
     public enum RenderMode { ScreenSpaceOverlay, ScreenSpaceCamera, WorldSpace }
     public class CanvasGroup : Behaviour { public float alpha; public bool interactable, blocksRaycasts; }
     public enum TextAnchor { UpperLeft, UpperCenter, UpperRight, MiddleLeft, MiddleCenter, MiddleRight, LowerLeft, LowerCenter, LowerRight }
@@ -589,9 +612,17 @@ namespace UnityEngine.Rendering
 
 namespace UnityEngine.SceneManagement
 {
-    public struct Scene { public string name, path; public int buildIndex; public bool IsValid() { return true; } }
+    public struct Scene
+    {
+        public string name, path;
+        public int buildIndex;
+        public int handle { get { return 0; } }
+        public bool IsValid() { return true; }
+    }
+    public enum LoadSceneMode { Single, Additive }
     public static class SceneManager
     {
+        public static event UnityEngine.Events.UnityAction<Scene, LoadSceneMode> sceneLoaded;
         public static void LoadScene(string n) { }
         public static void LoadScene(int i) { }
         public static Scene GetActiveScene() { return new Scene(); }
@@ -604,6 +635,7 @@ namespace UnityEngine.Events
 {
     public delegate void UnityAction();
     public delegate void UnityAction<T>(T a);
+    public delegate void UnityAction<T0, T1>(T0 arg0, T1 arg1);
     public class UnityEvent { public void AddListener(UnityAction a) { } public void RemoveAllListeners() { } }
     public class UnityEvent<T> { public void AddListener(UnityAction<T> a) { } public void RemoveAllListeners() { } }
 }
@@ -709,8 +741,13 @@ namespace UnityEditor
     {
         public delegate void CallbackFunction();
         public static CallbackFunction delayCall;
-        public static bool isPlaying, isCompiling, isUpdating, isPlayingOrWillChangePlaymode;
+        public static CallbackFunction update;
+        public static bool isPlaying, isPaused, isCompiling, isUpdating, isPlayingOrWillChangePlaymode;
+        public static void QueuePlayerLoopUpdate() { }
+        public static void Step() { }
+        public static double timeSinceStartup;
         public static void EnterPlaymode() { }
+        public static bool ExecuteMenuItem(string p) { return true; }
     }
     public static class AssetDatabase
     {
@@ -721,6 +758,7 @@ namespace UnityEditor
         public static string GUIDToAssetPath(string g) { return ""; }
         public static T LoadAssetAtPath<T>(string p) where T : Object { return null; }
         public static Object[] LoadAllAssetsAtPath(string p) { return null; }
+        public static bool DeleteAsset(string p) { return true; }
     }
     public class EditorBuildSettingsScene { public EditorBuildSettingsScene(string p, bool e) { } public string path; public bool enabled; }
     public static class EditorBuildSettings { public static EditorBuildSettingsScene[] scenes; }
@@ -731,16 +769,16 @@ namespace UnityEditor
         public static void SetDirty(Object o) { }
     }
     public static class EditorPrefs { public static bool GetBool(string k, bool d) { return d; } public static void SetBool(string k, bool v) { } }
-    public static class SessionState { public static bool GetBool(string k, bool d) { return d; } public static void SetBool(string k, bool v) { } }
+    public static class SessionState { public static bool GetBool(string k, bool d) { return d; } public static void SetBool(string k, bool v) { } public static string GetString(string k, string d) { return d; } public static void SetString(string k, string v) { } }
     public static class PlayerSettings
     {
         public static string productName, companyName;
         public static UIOrientation defaultInterfaceOrientation;
-        public static bool allowedAutorotateToPortrait, allowedAutorotateToPortraitUpsideDown, allowedAutorotateToLandscapeLeft, allowedAutorotateToLandscapeRight;
+        public static bool allowedAutorotateToPortrait, allowedAutorotateToPortraitUpsideDown, allowedAutorotateToLandscapeLeft, allowedAutorotateToLandscapeRight, runInBackground;
     }
     public enum UIOrientation { Portrait, PortraitUpsideDown, LandscapeRight, LandscapeLeft, AutoRotation }
-    public class SerializedObject { public SerializedObject(Object o) { } public SerializedProperty FindProperty(string n) { return null; } public bool ApplyModifiedProperties() { return true; } }
-    public class SerializedProperty { public int intValue; }
+    public class SerializedObject { public SerializedObject(Object o) { } public SerializedProperty FindProperty(string n) { return null; } public bool ApplyModifiedProperties() { return true; } public bool ApplyModifiedPropertiesWithoutUndo() { return true; } }
+    public class SerializedProperty { public int intValue; public string stringValue; }
     public static class Undo { public static void RegisterCreatedObjectUndo(Object o, string n) { } }
     public static class Selection { public static Object activeObject; }
 }
@@ -756,8 +794,40 @@ namespace UnityEditor.SceneManagement
         public static Scene NewScene(NewSceneSetup s, NewSceneMode m) { return new Scene(); }
         public static Scene OpenScene(string p, OpenSceneMode m) { return new Scene(); }
         public static Scene OpenScene(string p) { return new Scene(); }
+        public static Scene GetActiveScene() { return new Scene(); }
         public static bool SaveScene(Scene s, string p) { return true; }
         public static bool SaveCurrentModifiedScenesIfUserWantsTo() { return true; }
         public static void MarkSceneDirty(Scene s) { }
     }
+}
+
+namespace UnityEngine
+{
+    public static class PlayerPrefs
+    {
+        public static int GetInt(string k, int d) { return d; }
+        public static void SetInt(string k, int v) { }
+        public static void DeleteKey(string k) { }
+        public static void Save() { }
+    }
+    public static class ScreenCapture { public static void CaptureScreenshot(string path) { } }
+    public enum LogType { Error, Assert, Warning, Log, Exception }
+    public delegate void LogCallback(string condition, string stackTrace, LogType type);
+}
+
+namespace UnityEditor.Compilation
+{
+    public enum CompilerMessageType { Error, Warning, Info }
+    public struct CompilerMessage { public string message, file; public int line, column; public CompilerMessageType type; }
+    public static class CompilationPipeline
+    {
+        public static event System.Action<object> compilationStarted;
+        public static event System.Action<object> compilationFinished;
+        public static event System.Action<string, CompilerMessage[]> assemblyCompilationFinished;
+    }
+}
+
+namespace UnityEditorInternal
+{
+    public static class InternalEditorUtility { public static bool isApplicationActive; }
 }

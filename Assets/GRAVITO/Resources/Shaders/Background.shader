@@ -87,10 +87,18 @@ Shader "GRAVITO/Background"
                 float neb = saturate(n * 0.7 + n2 * 0.5 - 0.45) * smoothstep(0.3, 1.0, i.uv.y);
                 col += _NebulaColor.rgb * neb * _NebulaAmount;
 
-                float2 cell = floor(p * 90.0);
-                float star = step(0.993, hash(cell)) * smoothstep(0.25, 1.0, i.uv.y);
-                float tw = 0.6 + 0.4 * sin(_Time.y * 2.0 + hash(cell + 7.0) * 30.0);
-                col += star * tw * 0.35 * _StarAmount;
+                // Sparse round stars: one candidate per cell, drawn as a soft dot at a random offset.
+                float2 sp = p * 70.0;
+                float2 cell = floor(sp);
+                float2 f = frac(sp) - 0.5;
+                float h = hash(cell);
+                float2 offset = (float2(hash(cell + 3.1), hash(cell + 9.7)) - 0.5) * 0.6;
+                float d = length(f - offset);
+                float size = 0.04 + 0.05 * hash(cell + 5.3);
+                float dotMask = saturate(1.0 - d / size);
+                float star = step(0.985, h) * dotMask * dotMask * smoothstep(0.2, 0.9, i.uv.y);
+                float tw = 0.65 + 0.35 * sin(_Time.y * 1.7 + hash(cell + 7.0) * 30.0);
+                col += star * tw * 0.55 * _StarAmount * float3(0.8, 0.9, 1.0);
 
                 return float4(col, 1.0);
             }

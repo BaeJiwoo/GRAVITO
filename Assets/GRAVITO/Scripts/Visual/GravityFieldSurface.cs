@@ -40,7 +40,7 @@ namespace Gravito
         [Min(2f)]
         [SerializeField] private float cutoffSigmas = 7f;
 
-        [Header("Ball dent")]
+        [Header("Probe dent")]
         [SerializeField] private bool ballDent = true;
         [SerializeField] private float ballDentDepth = 0.12f;
         [SerializeField] private float ballDentSigma = 0.32f;
@@ -166,51 +166,52 @@ namespace Gravito
             cachedFrame = frame;
             termCount = 0;
 
-            var sources = GravityManager.Sources;
-            for (int i = 0; i < sources.Count && termCount < MaxTerms; i++)
+            SpaceView view = SpaceView.Instance;
+            MissionManager mission = MissionManager.Instance;
+            if (view == null || mission == null || mission.World == null)
             {
-                GravitySource s = sources[i];
-                float k = KFor(s.Strength);
+                return;
+            }
+
+            // Gravity bodies: wells for attracting masses, hills for repelling ones (white holes).
+            Gravito.Sim.BodyDef[] bodies = mission.World.bodies;
+            int n = Mathf.Min(view.BodyCount, bodies.Length);
+            for (int i = 0; i < n && termCount < MaxTerms; i++)
+            {
+                float mu = bodies[i].mu;
+                float k = KFor(Mathf.Abs(mu));
                 if (k < 0.01f)
                 {
                     continue;
                 }
                 float sigma = baseSigma * k;
                 float cutoff = sigma * cutoffSigmas;
-                Vector2 p = s.Position;
+                Vector2 p = view.BodyPosition(i);
                 terms[termCount++] = new Term
                 {
                     x = p.x,
                     y = p.y,
-                    signedAmp = s.Sign * amplitude * k,
+                    signedAmp = (mu > 0f ? 1f : -1f) * amplitude * k,
                     cutoff2 = cutoff * cutoff,
                     invCutoff2 = 1f / (cutoff * cutoff),
                     ball = false
                 };
             }
 
-            if (ballDent)
+            // Small dent under the probe.
+            if (ballDent && view.ProbeVisible && termCount < MaxTerms)
             {
-                var balls = BallSpawner.Active;
                 float cutoff = ballDentSigma * BallCutoffSigmas;
-                for (int i = 0; i < balls.Count && termCount < MaxTerms; i++)
+                Vector2 p = view.ProbePosition;
+                terms[termCount++] = new Term
                 {
-                    BallController b = balls[i];
-                    if (b == null)
-                    {
-                        continue;
-                    }
-                    Vector3 p = b.transform.position; // interpolated
-                    terms[termCount++] = new Term
-                    {
-                        x = p.x,
-                        y = p.y,
-                        signedAmp = ballDentDepth,
-                        cutoff2 = cutoff * cutoff,
-                        invCutoff2 = 1f / (cutoff * cutoff),
-                        ball = true
-                    };
-                }
+                    x = p.x,
+                    y = p.y,
+                    signedAmp = ballDentDepth,
+                    cutoff2 = cutoff * cutoff,
+                    invCutoff2 = 1f / (cutoff * cutoff),
+                    ball = true
+                };
             }
         }
 

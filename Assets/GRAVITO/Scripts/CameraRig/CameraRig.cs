@@ -37,8 +37,11 @@ namespace Gravito
         [Tooltip("Distance used when auto fit is off.")]
         [SerializeField] private float manualDistance = 22f;
 
-        [Tooltip("World margin added around the play bounds before fitting.")]
-        [SerializeField] private float fitMargin = 0.4f;
+        [Tooltip("World margin added around the framed area before fitting.")]
+        [SerializeField] private float fitMargin = 0.2f;
+
+        [Tooltip("Margin around the stage content (pad, station, bodies, orbits, beacons) that the camera frames.")]
+        [SerializeField] private float contentMargin = 0.9f;
 
         [Tooltip("Viewport padding (fraction of screen) inside the usable area.")]
         [Range(0f, 0.2f)]
@@ -51,7 +54,7 @@ namespace Gravito
         [Range(0f, 0.5f)]
         [SerializeField] private float fallbackBottomFraction = 0.22f;
 
-        [Tooltip("Used when no StageManager exists (e.g. empty test scene).")]
+        [Tooltip("Used when no MissionManager exists (e.g. empty test scene).")]
         [SerializeField] private Rect fallbackBounds = new Rect(-4.5f, -8f, 9f, 16f);
 
         [Header("Look")]
@@ -136,24 +139,40 @@ namespace Gravito
 
         private Rect GetBounds()
         {
-            StageManager stage = StageManager.Instance;
-            if (stage == null)
+            StageDefinition stage = null;
+            MissionManager mission = MissionManager.Instance;
+            if (mission != null && mission.Stage != null)
             {
-                stage = FindStageInEditor();
+                stage = mission.Stage;
             }
-            Rect r = stage != null ? stage.Definition.playBounds : fallbackBounds;
+            else
+            {
+                MissionManager editorMission = FindMissionInEditor();
+                if (editorMission != null)
+                {
+                    stage = editorMission.EditorPreviewStage;
+                }
+            }
+            Rect r = fallbackBounds;
+            if (stage != null)
+            {
+                Vector2 min;
+                Vector2 max;
+                stage.ContentBounds(contentMargin, out min, out max);
+                r = new Rect(min.x, min.y, max.x - min.x, max.y - min.y);
+            }
             return new Rect(r.xMin - fitMargin, r.yMin - fitMargin, r.width + fitMargin * 2f, r.height + fitMargin * 2f);
         }
 
-        private static StageManager FindStageInEditor()
+        private static MissionManager FindMissionInEditor()
         {
 #if UNITY_EDITOR
             if (!Application.isPlaying)
             {
 #if UNITY_2023_1_OR_NEWER
-                return Object.FindFirstObjectByType<StageManager>();
+                return Object.FindFirstObjectByType<MissionManager>();
 #else
-                return Object.FindObjectOfType<StageManager>();
+                return Object.FindObjectOfType<MissionManager>();
 #endif
             }
 #endif

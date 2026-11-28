@@ -4,24 +4,19 @@ using UnityEngine.EventSystems;
 namespace Gravito
 {
     /// <summary>
-    /// Creates the full object hierarchy for a stage in the active scene. Used by the editor
-    /// bootstrap (edit mode, then saved) and usable at runtime. Only gameplay/logic components
-    /// are serialized; meshes, materials and UI are generated at runtime by their components.
+    /// Creates the full hierarchy of a GRAVITO scene in the active scene. Used by the editor bootstrap
+    /// (edit mode, then saved). Only logic components are serialized; meshes, materials, stage objects and
+    /// UI are generated at runtime, so one scene serves every stage.
     /// </summary>
     public static class GravitoSceneBuilder
     {
-        public static void Build(StageDefinition def)
+        public static void Build(string startStageId)
         {
-            GravitoFactory.ResetNaming();
-
-            // Systems first so the camera rig can fit to the stage bounds in edit mode.
-            GameObject systems = new GameObject("GameSystems");
-            StageManager stage = systems.AddComponent<StageManager>();
-            stage.SetDefinition(def);
-            systems.AddComponent<GravityManager>();
-            GameManager game = systems.AddComponent<GameManager>();
-            systems.AddComponent<BallSpawner>();
-            systems.AddComponent<InputController>();
+            GameObject mission = new GameObject("Mission");
+            MissionManager manager = mission.AddComponent<MissionManager>();
+            SetStartStage(manager, startStageId);
+            mission.AddComponent<MissionInput>();
+            mission.AddComponent<DevPlayCommands>();
 
             GameObject camGo = new GameObject("Main Camera");
             camGo.tag = "MainCamera";
@@ -35,37 +30,30 @@ namespace Gravito
             field.AddComponent<GravityFieldRenderer>();
 
             GameObject visuals = new GameObject("Visuals");
-            visuals.AddComponent<VisualSystem>();
-            visuals.AddComponent<TrajectoryPredictor>();
+            visuals.AddComponent<SpaceView>();
+            visuals.AddComponent<SpaceVisuals>();
+            visuals.AddComponent<TrajectoryPreview>();
             visuals.AddComponent<DebugTools>();
 
-            GameObject stageRoot = new GameObject("Stage");
-            Transform obstacles = new GameObject("Obstacles").transform;
-            obstacles.SetParent(stageRoot.transform, false);
-            Transform sources = new GameObject("Sources").transform;
-            sources.SetParent(stageRoot.transform, false);
-            game.SourceRoot = sources;
-
-            for (int i = 0; i < def.obstacles.Count; i++)
-            {
-                GravitoFactory.CreateObstacle(obstacles, def.obstacles[i], i + 1);
-            }
-            for (int i = 0; i < def.sources.Count; i++)
-            {
-                SourceSpec s = def.sources[i];
-                GravitoFactory.CreateSource(sources, s.polarity, s.position, s.strength, s.range, s.locked);
-            }
-            if (def.hasGoal)
-            {
-                GravitoFactory.CreateGoal(stageRoot.transform, def.goalPosition, def.goalRadius);
-            }
-
             GameObject hud = new GameObject("HUD");
-            hud.AddComponent<UIController>();
+            hud.AddComponent<MissionHUD>();
 
             GameObject es = new GameObject("EventSystem");
             es.AddComponent<EventSystem>();
             es.AddComponent<StandaloneInputModule>();
+        }
+
+        private static void SetStartStage(MissionManager manager, string id)
+        {
+#if UNITY_EDITOR
+            UnityEditor.SerializedObject so = new UnityEditor.SerializedObject(manager);
+            UnityEditor.SerializedProperty p = so.FindProperty("startStageId");
+            if (p != null)
+            {
+                p.stringValue = id ?? "";
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+#endif
         }
     }
 }

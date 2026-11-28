@@ -9,7 +9,7 @@ namespace Gravito
     }
 
     /// <summary>
-    /// Pure math helpers shared by physics (BallController, TrajectoryPredictor)
+    /// Pure math helpers (the height-function shape used by GravityFieldSurface)
     /// and visualization (GravityFieldSurface). No state, no allocations.
     /// </summary>
     public static class GravityMath

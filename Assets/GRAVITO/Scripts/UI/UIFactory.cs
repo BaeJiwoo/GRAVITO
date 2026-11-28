@@ -14,8 +14,14 @@ namespace Gravito
         public static readonly Color TextMain = new Color(0.88f, 0.98f, 1f, 1f);
         public static readonly Color TextDim = new Color(0.55f, 0.75f, 0.85f, 1f);
 
+        public static readonly Color Gold = new Color(1f, 0.8f, 0.3f, 1f);
+        public static readonly Color Green = new Color(0.35f, 1f, 0.65f, 1f);
+        public static readonly Color Warn = new Color(1f, 0.55f, 0.3f, 1f);
+        public static readonly Color StarOff = new Color(0.3f, 0.42f, 0.5f, 0.6f);
+
         private static Sprite rounded;
         private static Sprite circle;
+        private static Sprite star;
         private static Font font;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -23,6 +29,7 @@ namespace Gravito
         {
             rounded = null;
             circle = null;
+            star = null;
             font = null;
         }
 
@@ -65,6 +72,89 @@ namespace Gravito
                 }
                 return circle;
             }
+        }
+
+        /// <summary>Five-point star (anti-aliased by supersampling).</summary>
+        public static Sprite Star
+        {
+            get
+            {
+                if (star == null)
+                {
+                    star = BuildStar(64);
+                }
+                return star;
+            }
+        }
+
+        private static Sprite BuildStar(int size)
+        {
+            Vector2[] poly = new Vector2[10];
+            for (int i = 0; i < 10; i++)
+            {
+                float a = Mathf.PI * 0.5f + i * Mathf.PI / 5f;
+                float r = (i % 2 == 0 ? 0.48f : 0.2f) * size;
+                poly[i] = new Vector2(size * 0.5f + Mathf.Cos(a) * r, size * 0.5f + Mathf.Sin(a) * r - size * 0.02f);
+            }
+            Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.wrapMode = TextureWrapMode.Clamp;
+            Color32[] px = new Color32[size * size];
+            const int ss = 4;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    int inside = 0;
+                    for (int sy = 0; sy < ss; sy++)
+                    {
+                        for (int sx = 0; sx < ss; sx++)
+                        {
+                            if (InPolygon(poly, new Vector2(x + (sx + 0.5f) / ss, y + (sy + 0.5f) / ss)))
+                            {
+                                inside++;
+                            }
+                        }
+                    }
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)(255 * inside / (ss * ss)));
+                }
+            }
+            tex.SetPixels32(px);
+            tex.Apply(false, true);
+            return Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f));
+        }
+
+        private static bool InPolygon(Vector2[] poly, Vector2 p)
+        {
+            bool c = false;
+            for (int i = 0, j = poly.Length - 1; i < poly.Length; j = i++)
+            {
+                if ((poly[i].y > p.y) != (poly[j].y > p.y) &&
+                    p.x < (poly[j].x - poly[i].x) * (p.y - poly[i].y) / (poly[j].y - poly[i].y) + poly[i].x)
+                {
+                    c = !c;
+                }
+            }
+            return c;
+        }
+
+        /// <summary>Multi-line text that wraps inside its rect.</summary>
+        public static Text WrapText(string name, Transform parent, string value, int size, TextAnchor anchor, Color color)
+        {
+            Text t = Text(name, parent, value, size, anchor, color);
+            t.horizontalOverflow = HorizontalWrapMode.Wrap;
+            t.verticalOverflow = VerticalWrapMode.Overflow;
+            t.lineSpacing = 1.12f;
+            return t;
+        }
+
+        public static Image StarImage(string name, Transform parent, float size)
+        {
+            Image img = Image(name, parent, StarOff, Star);
+            img.type = UnityEngine.UI.Image.Type.Simple;
+            img.preserveAspect = true;
+            img.raycastTarget = false;
+            ((RectTransform)img.transform).sizeDelta = new Vector2(size, size);
+            return img;
         }
 
         private static Sprite BuildRounded(int size, float radius)

@@ -70,13 +70,33 @@ namespace Gravito
             surface = GetComponent<GravityFieldSurface>();
         }
 
+        private Rect builtFor;
+
         private void Start()
         {
             Build();
+            if (MissionManager.Instance != null)
+            {
+                MissionManager.Instance.StageLoaded += OnStageLoaded;
+            }
+        }
+
+        private void OnStageLoaded()
+        {
+            StageDefinition st = MissionManager.Instance.Stage;
+            Rect r = new Rect(st.viewMin.x, st.viewMin.y, st.viewMax.x - st.viewMin.x, st.viewMax.y - st.viewMin.y);
+            if (r != builtFor)
+            {
+                Build();
+            }
         }
 
         private void OnDestroy()
         {
+            if (MissionManager.Instance != null)
+            {
+                MissionManager.Instance.StageLoaded -= OnStageLoaded;
+            }
             if (mesh != null)
             {
                 Destroy(mesh);
@@ -85,7 +105,14 @@ namespace Gravito
 
         public void Build()
         {
-            Rect play = StageManager.Instance != null ? StageManager.Instance.Definition.playBounds : fallbackBounds;
+            Rect play = fallbackBounds;
+            MissionManager mission = MissionManager.Instance;
+            if (mission != null && mission.Stage != null)
+            {
+                StageDefinition st = mission.Stage;
+                play = new Rect(st.viewMin.x, st.viewMin.y, st.viewMax.x - st.viewMin.x, st.viewMax.y - st.viewMin.y);
+            }
+            builtFor = play;
             meshRect = new Rect(play.xMin - sideMargin, play.yMin - nearMargin,
                 play.width + sideMargin * 2f, play.height + nearMargin + farMargin);
 

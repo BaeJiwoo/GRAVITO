@@ -4,16 +4,14 @@ namespace Gravito
 {
     /// <summary>
     /// PoC verification helpers (PC keys):
-    ///   F        toggle performance overlay (FPS, grid deform ms, vertices, balls, sources)
-    ///   B        stress test: drop 20 balls across the drop zone (ignores the stage ball budget)
+    ///   F1       toggle performance overlay (FPS, grid deform ms, vertices, bodies)
     ///   [ / ]    grid resolution finer / coarser (cell 0.15 … 0.6)
-    ///   V        visualization on/off (handled by VisualSystem; physics unaffected)
+    ///   V        visualization on/off (physics unaffected)
     /// The overlay uses OnGUI and allocates; it is for measurement only.
     /// </summary>
     public class DebugTools : MonoBehaviour
     {
         [SerializeField] private bool showOverlay;
-        [SerializeField] private int stressBalls = 20;
 
         private static readonly float[] CellSizes = { 0.15f, 0.2f, 0.25f, 0.35f, 0.5f, 0.6f };
 
@@ -51,13 +49,13 @@ namespace Gravito
                 worstFrameMs = dt * 1000f;
             }
 
-            if (Input.GetKeyDown(KeyCode.F))
+            if (Input.GetKeyDown(KeyCode.F1))
             {
                 showOverlay = !showOverlay;
             }
-            if (Input.GetKeyDown(KeyCode.B))
+            if (Input.GetKeyDown(KeyCode.V))
             {
-                StressDrop();
+                VisualSettings.Enabled = !VisualSettings.Enabled;
             }
             if (field != null && Input.GetKeyDown(KeyCode.LeftBracket))
             {
@@ -83,26 +81,6 @@ namespace Gravito
             field.SetCellSize(CellSizes[idx]);
         }
 
-        private void StressDrop()
-        {
-            BallSpawner spawner = BallSpawner.Instance;
-            StageManager stage = StageManager.Instance;
-            if (spawner == null)
-            {
-                return;
-            }
-            Rect zone = stage != null ? stage.Definition.dropZone : new Rect(-4f, 6.8f, 8f, 1.2f);
-            for (int i = 0; i < stressBalls; i++)
-            {
-                float t = stressBalls > 1 ? (float)i / (stressBalls - 1) : 0.5f;
-                spawner.Spawn(new Vector2(Mathf.Lerp(zone.xMin + 0.3f, zone.xMax - 0.3f, t), zone.center.y + (i % 3) * 0.3f));
-            }
-            if (GameManager.Instance != null)
-            {
-                GameManager.Instance.StartSimulation();
-            }
-        }
-
         private void OnGUI()
         {
             if (!showOverlay)
@@ -114,9 +92,9 @@ namespace Gravito
                 "FPS " + fpsSmoothed.ToString("0") + "  (worst " + worstFrameMs.ToString("0.0") + " ms)\n" +
                 "Grid deform " + msSmoothed.ToString("0.00") + " ms  |  " + (field != null ? field.VertexCount : 0) +
                 " verts  |  cell " + (field != null ? field.CellSize.ToString("0.00") : "-") + "\n" +
-                "Balls " + BallSpawner.Active.Count + "  |  Sources " + GravityManager.Sources.Count +
+                "Bodies " + (MissionManager.Instance != null && MissionManager.Instance.World != null ? MissionManager.Instance.World.BodyCount : 0) +
                 "  |  Visuals " + (VisualSettings.Enabled ? "ON" : "OFF") + "\n" +
-                "[F] overlay  [B] +" + stressBalls + " balls  [ [ / ] ] grid res  [V] visuals";
+                "[F1] overlay  [ [ / ] ] grid res  [V] visuals";
             GUI.Box(new Rect(10, 10, 560, 96), text);
         }
     }
