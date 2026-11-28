@@ -15,3 +15,5 @@
 .vs/
 .idea/
 /Tools/stubcheck/out/
+__pycache__/
+*.pyc

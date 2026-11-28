@@ -1,10 +1,11 @@
 from sim import *
 import sys
+# Must match Assets/GRAVITO/Scripts/Core/StageLibrary.cs
 STAGES={
- 'Stage01': dict(drop=(-3.8,-1.8), dropy=7.4, goal=(2.8,-7.0),
-   polys=[box(-2.0,-1.0,5.0,0.45)], preset=[], allowed=[1], max=1),
- 'Stage02': dict(drop=(1.8,3.8), dropy=7.4, goal=(2.6,-7.0),
-   polys=[box(1.75,2.0,5.5,0.45), box(-2.0,-3.2,5.0,0.45)], preset=[], allowed=[1], max=2),
+ 'Stage01': dict(drop=(-3.8,-1.8), dropy=7.4, goal=(2.2,-7.0),
+   polys=[box(-2.5,-1.0,4.0,0.45)], preset=[], allowed=[1], max=1),
+ 'Stage02': dict(drop=(-1.0,1.0), dropy=7.4, goal=(2.6,-7.0),
+   polys=[box(1.75,1.0,5.5,0.45), box(-2.25,-3.5,4.5,0.45)], preset=[], allowed=[1], max=2),
  'Stage03': dict(drop=(-1.0,1.0), dropy=7.4, goal=(0.0,-7.0),
    polys=[regular(-2.4,-4.6,6,0.85,30), regular(2.4,-4.6,6,0.85,30), box(0,-1.0,3.2,0.4)],
    preset=[(0.0,-3.2,-1,14,4.5)], allowed=[1,-1], max=2),
