@@ -281,6 +281,11 @@ namespace UnityEngine
         public static void LogWarning(object o) { }
         public static void LogError(object o) { }
     }
+    public static class GUI
+    {
+        public static Color color;
+        public static void Box(Rect r, string t) { }
+    }
     public static class Gizmos
     {
         public static Color color;
@@ -313,7 +318,7 @@ namespace UnityEngine
     }
     public struct Touch { public int fingerId; public Vector2 position; public TouchPhase phase; }
     public enum TouchPhase { Began, Moved, Stationary, Ended, Canceled }
-    public enum KeyCode { None, Space, R, V, Delete, Backspace, Alpha1, Alpha2, Alpha3, Escape, P, Tab, LeftShift }
+    public enum KeyCode { None, Space, R, V, Delete, Backspace, Alpha1, Alpha2, Alpha3, Escape, P, Tab, LeftShift, F, B, LeftBracket, RightBracket }
 
     public class Camera : Behaviour
     {

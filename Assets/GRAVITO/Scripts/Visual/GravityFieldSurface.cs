@@ -50,9 +50,20 @@ namespace Gravito
             public float x;
             public float y;
             public float signedAmp;   // sign · A · k
-            public float invSigma2;
             public float cutoff2;
+            public float invCutoff2;
+            public bool ball;         // which shape table to use
         }
+
+        // The shape × window only depends on u = d² / cutoff² once the ratio cutoff/σ is fixed
+        // (cutoffSigmas for sources, BallCutoffSigmas for balls). Both SampleHeight and SampleGrid
+        // read the same tables, so they always agree. Tables are built from GravityMath.SourceHeight.
+        private const int LutSize = 1024;
+        private const float BallCutoffSigmas = 5f;
+        private readonly float[] sourceLut = new float[LutSize + 2];
+        private readonly float[] ballLut = new float[LutSize + 2];
+        private float lutExponent = -1f;
+        private float lutCutoffSigmas = -1f;
 
         private const int MaxTerms = 96;
         private readonly Term[] terms = new Term[MaxTerms];
@@ -87,6 +98,7 @@ namespace Gravito
         private void OnValidate()
         {
             cachedFrame = -1;
+            lutExponent = -1f;
         }
 
         /// <summary>Forces the source/ball snapshot to be rebuilt on the next sample.</summary>
@@ -106,8 +118,46 @@ namespace Gravito
             return amplitude * KFor(strength);
         }
 
+        private void EnsureLuts()
+        {
+            if (Mathf.Approximately(lutExponent, exponent) && Mathf.Approximately(lutCutoffSigmas, cutoffSigmas))
+            {
+                return;
+            }
+            lutExponent = exponent;
+            lutCutoffSigmas = cutoffSigmas;
+            FillLut(sourceLut, cutoffSigmas);
+            FillLut(ballLut, BallCutoffSigmas);
+        }
+
+        private void FillLut(float[] lut, float sigmas)
+        {
+            // σ = 1, cutoff = sigmas  →  d² = u · sigmas²
+            float c2 = sigmas * sigmas;
+            for (int i = 0; i <= LutSize; i++)
+            {
+                float u = (float)i / LutSize;
+                lut[i] = GravityMath.SourceHeight(u * c2, 1f, 1f, 1f, exponent, c2 + 1e-6f); // = -shape·window
+            }
+            lut[LutSize] = 0f;
+            lut[LutSize + 1] = 0f;
+        }
+
+        private static float Lookup(float[] lut, float u)
+        {
+            float f = u * LutSize;
+            int i = (int)f;
+            if (i >= LutSize)
+            {
+                return 0f;
+            }
+            float t = f - i;
+            return lut[i] + (lut[i + 1] - lut[i]) * t;
+        }
+
         private void EnsureCache()
         {
+            EnsureLuts();
             int frame = Time.frameCount;
             if (frame == cachedFrame)
             {
@@ -133,15 +183,16 @@ namespace Gravito
                     x = p.x,
                     y = p.y,
                     signedAmp = s.Sign * amplitude * k,
-                    invSigma2 = 1f / (sigma * sigma),
-                    cutoff2 = cutoff * cutoff
+                    cutoff2 = cutoff * cutoff,
+                    invCutoff2 = 1f / (cutoff * cutoff),
+                    ball = false
                 };
             }
 
             if (ballDent)
             {
                 var balls = BallSpawner.Active;
-                float cutoff = ballDentSigma * 5f;
+                float cutoff = ballDentSigma * BallCutoffSigmas;
                 for (int i = 0; i < balls.Count && termCount < MaxTerms; i++)
                 {
                     BallController b = balls[i];
@@ -155,8 +206,9 @@ namespace Gravito
                         x = p.x,
                         y = p.y,
                         signedAmp = ballDentDepth,
-                        invSigma2 = 1f / (ballDentSigma * ballDentSigma),
-                        cutoff2 = cutoff * cutoff
+                        cutoff2 = cutoff * cutoff,
+                        invCutoff2 = 1f / (cutoff * cutoff),
+                        ball = true
                     };
                 }
             }
@@ -172,9 +224,54 @@ namespace Gravito
                 float dx = worldXY.x - terms[i].x;
                 float dy = worldXY.y - terms[i].y;
                 float d2 = dx * dx + dy * dy;
-                h += GravityMath.SourceHeight(d2, 1f, terms[i].signedAmp, terms[i].invSigma2, exponent, terms[i].cutoff2);
+                if (d2 < terms[i].cutoff2)
+                {
+                    h += terms[i].signedAmp * Lookup(terms[i].ball ? ballLut : sourceLut, d2 * terms[i].invCutoff2);
+                }
             }
             return h;
+        }
+
+        /// <summary>
+        /// Fast path for a regular grid: writes SampleHeight(origin + (x, y) * cell) into
+        /// <paramref name="heights"/> (row-major, nx * ny). Same terms and formula as SampleHeight,
+        /// but each term is only evaluated inside the grid window covered by its cutoff radius.
+        /// </summary>
+        public void SampleGrid(Vector2 origin, float cell, int nx, int ny, float[] heights)
+        {
+            EnsureCache();
+            int count = nx * ny;
+            for (int i = 0; i < count; i++)
+            {
+                heights[i] = 0f;
+            }
+
+            float invCell = 1f / cell;
+            for (int t = 0; t < termCount; t++)
+            {
+                Term term = terms[t];
+                float[] lut = term.ball ? ballLut : sourceLut;
+                float r = Mathf.Sqrt(term.cutoff2);
+                int x0 = Mathf.Max(0, Mathf.FloorToInt((term.x - r - origin.x) * invCell));
+                int x1 = Mathf.Min(nx - 1, Mathf.CeilToInt((term.x + r - origin.x) * invCell));
+                int y0 = Mathf.Max(0, Mathf.FloorToInt((term.y - r - origin.y) * invCell));
+                int y1 = Mathf.Min(ny - 1, Mathf.CeilToInt((term.y + r - origin.y) * invCell));
+                for (int y = y0; y <= y1; y++)
+                {
+                    float dy = origin.y + y * cell - term.y;
+                    float dy2 = dy * dy;
+                    int row = y * nx;
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float dx = origin.x + x * cell - term.x;
+                        float d2 = dx * dx + dy2;
+                        if (d2 < term.cutoff2)
+                        {
+                            heights[row + x] += term.signedAmp * Lookup(lut, d2 * term.invCutoff2);
+                        }
+                    }
+                }
+            }
         }
 
         /// <summary>Static access; returns 0 if no surface exists (flat plane).</summary>

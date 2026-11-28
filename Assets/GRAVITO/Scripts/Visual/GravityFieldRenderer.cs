@@ -43,9 +43,24 @@ namespace Gravito
         private Vector2[] planePoints;
         private Vector3[] vertices;
         private Color32[] colors;
+        private float[] heights;
         private Rect meshRect;
+        private int gridNx;
+        private int gridNy;
+
+        [Tooltip("Use the windowed grid sampler (same result as per-vertex SampleHeight, much faster).")]
+        [SerializeField] private bool useFastSampler = true;
 
         public int VertexCount { get { return vertices != null ? vertices.Length : 0; } }
+
+        public float CellSize { get { return cellSize; } }
+
+        /// <summary>Rebuilds the grid at a new resolution (used by DebugTools for profiling).</summary>
+        public void SetCellSize(float size)
+        {
+            cellSize = Mathf.Clamp(size, 0.1f, 1f);
+            Build();
+        }
 
         /// <summary>Milliseconds spent deforming the mesh last frame (for profiling).</summary>
         public float LastUpdateMs { get; private set; }
@@ -78,6 +93,9 @@ namespace Gravito
             int ny = Mathf.Max(2, Mathf.CeilToInt(meshRect.height / cellSize) + 1);
             int count = nx * ny;
 
+            gridNx = nx;
+            gridNy = ny;
+            heights = new float[count];
             planePoints = new Vector2[count];
             vertices = new Vector3[count];
             colors = new Color32[count];
@@ -177,10 +195,20 @@ namespace Gravito
             float t0 = Time.realtimeSinceStartup;
             float invGlow = 1f / Mathf.Max(0.01f, glowHeight);
             int n = vertices.Length;
+            if (useFastSampler)
+            {
+                surface.SampleGrid(new Vector2(meshRect.xMin, meshRect.yMin), cellSize, gridNx, gridNy, heights);
+            }
+            else
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    heights[i] = surface.SampleHeight(planePoints[i]);
+                }
+            }
             for (int i = 0; i < n; i++)
             {
-                Vector2 p = planePoints[i];
-                float h = surface.SampleHeight(p);
+                float h = heights[i];
                 vertices[i].z = -h;
 
                 float g = Mathf.Abs(h) * invGlow;

@@ -37,6 +37,7 @@ namespace Gravito
             GameObject visuals = new GameObject("Visuals");
             visuals.AddComponent<VisualSystem>();
             visuals.AddComponent<TrajectoryPredictor>();
+            visuals.AddComponent<DebugTools>();
 
             GameObject stageRoot = new GameObject("Stage");
             Transform obstacles = new GameObject("Obstacles").transform;
