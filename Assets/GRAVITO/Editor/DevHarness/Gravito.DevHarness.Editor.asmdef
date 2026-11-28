@@ -1,0 +1,16 @@
+{
+    "name": "Gravito.DevHarness.Editor",
+    "rootNamespace": "Gravito.DevHarness",
+    "references": [],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}
