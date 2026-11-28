@@ -60,6 +60,10 @@ namespace Gravito
             col.pathCount = 1;
             col.SetPath(0, points);
 
+            if (!Application.isPlaying)
+            {
+                return; // keep scenes free of runtime-only physics materials
+            }
             if (sharedMaterial == null)
             {
                 sharedMaterial = new PhysicsMaterial2D("GravitoObstacle");

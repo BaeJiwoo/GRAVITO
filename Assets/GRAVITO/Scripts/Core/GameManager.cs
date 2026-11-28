@@ -57,6 +57,7 @@ namespace Gravito
         private void Awake()
         {
             Instance = this;
+            Application.targetFrameRate = 60;
         }
 
         private void Start()
@@ -69,6 +70,7 @@ namespace Gravito
             SetState(stage != null && !stage.Definition.startRunning ? GameState.Ready : GameState.Running);
             AimPoint = stage != null ? stage.DefaultDropPoint : new Vector2(0f, 7f);
             Mode = InteractionMode.Drop;
+            GravitoFactory.SyncNaming();
         }
 
         private void OnDestroy()

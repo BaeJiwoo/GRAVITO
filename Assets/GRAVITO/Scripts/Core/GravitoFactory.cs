@@ -21,6 +21,13 @@ namespace Gravito
             antiSerial = 0;
         }
 
+        /// <summary>Continues numbering after sources already in the scene (stage presets).</summary>
+        public static void SyncNaming()
+        {
+            gravitySerial = Mathf.Max(gravitySerial, GravityManager.Count(Polarity.Gravity, true));
+            antiSerial = Mathf.Max(antiSerial, GravityManager.Count(Polarity.AntiGravity, true));
+        }
+
         public static GravitySource CreateSource(Transform parent, Polarity polarity, Vector2 position,
             float strength, float range, bool locked)
         {
