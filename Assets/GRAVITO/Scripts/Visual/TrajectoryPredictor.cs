@@ -78,7 +78,10 @@ namespace Gravito
                 }
             }
             line.positionCount = pointCount;
-            line.SetPositions(points);
+            for (int i = 0; i < pointCount; i++)
+            {
+                line.SetPosition(i, points[i]);
+            }
             material.SetFloat(DashCountId, Mathf.Max(1f, length / dashLength));
         }
 

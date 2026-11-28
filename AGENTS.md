@@ -43,7 +43,13 @@ Assets/GRAVITO/
   Scripts/UI         UIController, UIFactory, SafeAreaFitter
   Editor             GravitoBootstrap (씬 생성, 빌드 설정)
   Resources/Shaders  절차적 셰이더
+Tools/                Unity 밖 검증 도구 (stubcheck, stagesim, bench) — Unity 프로젝트에 포함되지 않음
 ```
+
+## 검증 절차 (Unity 없이)
+
+1. `Tools/stubcheck/check.sh` — 새 Unity API를 쓰면 `UnityStubs.cs`에 실제 Unity와 같은 시그니처로 추가한다.
+2. 물리 상수나 스테이지 배치를 바꾸면 `Tools/stagesim`의 상수/레이아웃도 같이 바꾸고 풀이 가능성을 다시 확인한다.
 
 ## 좌표 규약
 

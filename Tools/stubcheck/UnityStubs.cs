@@ -720,6 +720,7 @@ namespace UnityEditor
         public static void Refresh() { }
         public static string GUIDToAssetPath(string g) { return ""; }
         public static T LoadAssetAtPath<T>(string p) where T : Object { return null; }
+        public static Object[] LoadAllAssetsAtPath(string p) { return null; }
     }
     public class EditorBuildSettingsScene { public EditorBuildSettingsScene(string p, bool e) { } public string path; public bool enabled; }
     public static class EditorBuildSettings { public static EditorBuildSettingsScene[] scenes; }
@@ -738,6 +739,8 @@ namespace UnityEditor
         public static bool allowedAutorotateToPortrait, allowedAutorotateToPortraitUpsideDown, allowedAutorotateToLandscapeLeft, allowedAutorotateToLandscapeRight;
     }
     public enum UIOrientation { Portrait, PortraitUpsideDown, LandscapeRight, LandscapeLeft, AutoRotation }
+    public class SerializedObject { public SerializedObject(Object o) { } public SerializedProperty FindProperty(string n) { return null; } public bool ApplyModifiedProperties() { return true; } }
+    public class SerializedProperty { public int intValue; }
     public static class Undo { public static void RegisterCreatedObjectUndo(Object o, string n) { } }
     public static class Selection { public static Object activeObject; }
 }

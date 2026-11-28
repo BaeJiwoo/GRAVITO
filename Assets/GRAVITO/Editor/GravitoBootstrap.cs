@@ -137,6 +137,28 @@ namespace Gravito.EditorTools
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = false;
             PlayerSettings.allowedAutorotateToLandscapeRight = false;
+            EnsureLegacyInput();
+        }
+
+        /// <summary>
+        /// The project uses UnityEngine.Input and StandaloneInputModule. If Active Input Handling is
+        /// "Input System Package (New)" only, switch it to "Both" (requires an editor restart).
+        /// </summary>
+        private static void EnsureLegacyInput()
+        {
+            Object[] assets = AssetDatabase.LoadAllAssetsAtPath("ProjectSettings/ProjectSettings.asset");
+            if (assets == null || assets.Length == 0)
+            {
+                return;
+            }
+            SerializedObject so = new SerializedObject(assets[0]);
+            SerializedProperty prop = so.FindProperty("activeInputHandler");
+            if (prop != null && prop.intValue == 1)
+            {
+                prop.intValue = 2; // 0 = Input Manager (Old), 1 = Input System (New), 2 = Both
+                so.ApplyModifiedProperties();
+                Debug.LogWarning("[GRAVITO] Active Input Handling set to 'Both'. Restart the Unity Editor for it to take effect.");
+            }
         }
     }
 }
