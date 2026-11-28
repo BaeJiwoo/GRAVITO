@@ -18,6 +18,7 @@ namespace UnityEngine
         public static T Instantiate<T>(T o) where T : Object { return o; }
         public static T FindFirstObjectByType<T>() where T : Object { return null; }
         public static T FindObjectOfType<T>() where T : Object { return null; }
+        public static T[] FindObjectsOfType<T>() where T : Object { return null; }
         public static T[] FindObjectsByType<T>(FindObjectsSortMode m) where T : Object { return null; }
         public static implicit operator bool(Object o) { return o != null; }
         public int GetInstanceID() { return 0; }
@@ -94,6 +95,7 @@ namespace UnityEngine
         public Vector2 anchorMin, anchorMax, anchoredPosition, sizeDelta, pivot, offsetMin, offsetMax;
         public Rect rect;
         public void SetSizeWithCurrentAnchors(RectTransform.Axis a, float s) { }
+        public void GetWorldCorners(Vector3[] c) { }
         public enum Axis { Horizontal, Vertical }
     }
 
@@ -191,6 +193,10 @@ namespace UnityEngine
         public Vector2 size { get { return new Vector2(); } }
         public bool Contains(Vector2 p) { return false; }
         public static Rect MinMaxRect(float a, float b, float c, float d) { return new Rect(); }
+        public static bool operator ==(Rect a, Rect b) { return true; }
+        public static bool operator !=(Rect a, Rect b) { return false; }
+        public override bool Equals(object o) { return false; }
+        public override int GetHashCode() { return 0; }
     }
     public struct Bounds
     {
@@ -578,7 +584,7 @@ namespace UnityEngine.Rendering
 
 namespace UnityEngine.SceneManagement
 {
-    public struct Scene { public string name, path; public bool IsValid() { return true; } }
+    public struct Scene { public string name, path; public int buildIndex; public bool IsValid() { return true; } }
     public static class SceneManager
     {
         public static void LoadScene(string n) { }
