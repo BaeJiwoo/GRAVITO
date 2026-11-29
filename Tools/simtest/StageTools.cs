@@ -86,6 +86,22 @@ public static class StageTools
             Search(StageLibrary.Get(args[1]), n, seed);
             return 0;
         }
+        if (mode == "rules")
+        {
+            // Design-rule checks only (faster to iterate on one stage): rules [id] [samples]
+            int problems = 0;
+            int n = args.Length >= 3 ? int.Parse(args[2]) : 20000;
+            foreach (StageDefinition st in StageLibrary.Campaign())
+            {
+                if (args.Length >= 2 && args[1] != "all" && st.id != args[1]) continue;
+                Console.WriteLine("== " + st.code + " " + st.title + (st.isHard ? " [HARD]" : ""));
+                List<Solution> refs;
+                Reference.TryGetValue(st.id, out refs);
+                problems += RuleChecks.Check(st, refs, n, true);
+            }
+            Console.WriteLine(problems == 0 ? "RULES OK" : problems + " RULE PROBLEM(S)");
+            return problems;
+        }
         if (mode == "path" && args.Length >= 3)
         {
             StageDefinition st = StageLibrary.Get(args[1]);
@@ -100,7 +116,7 @@ public static class StageTools
             }
             return 0;
         }
-        Console.WriteLine("usage: verify | search <id> [samples] [seed] | path <id> <n>");
+        Console.WriteLine("usage: verify | rules [id|all] [samples] | search <id> [samples] [seed] | path <id> <n>");
         return 1;
     }
 
@@ -161,6 +177,7 @@ public static class StageTools
                 Console.WriteLine("   WARNING: no reference solution");
                 problems++;
             }
+            problems += RuleChecks.Check(st, refs, 20000, false);
         }
         Console.WriteLine(problems == 0 ? "VERIFY OK" : problems + " PROBLEM(S)");
         return problems;

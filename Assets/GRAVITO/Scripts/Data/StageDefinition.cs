@@ -37,6 +37,9 @@ namespace Gravito
         public static Objective NoAnchor() { return new Objective(ObjectiveType.NoAnchor, 0f); }
         public static Objective MaxDockSpeed(float speed) { return new Objective(ObjectiveType.MaxDockSpeed, speed); }
 
+        /// <summary>True when the objective can be checked by simulation alone (not "within N tries").</summary>
+        public bool IsSkillBased { get { return type != ObjectiveType.MaxAttempts; } }
+
         /// <summary>Short HUD label.</summary>
         public string Label
         {
@@ -77,6 +80,43 @@ namespace Gravito
     }
 
     /// <summary>All data for one mission. Pure data: also compiled by the headless test runner.</summary>
+    /// <summary>What a stage's concept must make happen on a solution path (design rule 4).</summary>
+    public enum IntentKind
+    {
+        /// <summary>The path passes within <c>distance</c> of the named body (swing-by).</summary>
+        PassNear,
+        /// <summary>The burn fires within <c>distance</c> of the named body (Oberth effect).</summary>
+        BurnNear,
+        /// <summary>The probe goes through a wormhole.</summary>
+        UseWormhole
+    }
+
+    /// <summary>
+    /// One intended event. Hints and briefings may only describe events listed here, and the
+    /// verification tool checks that solution paths really contain them.
+    /// </summary>
+    [Serializable]
+    public struct IntentEvent
+    {
+        public IntentKind kind;
+        public string body;
+        public float distance;
+
+        public static IntentEvent PassNear(string body, float distance) { return new IntentEvent { kind = IntentKind.PassNear, body = body, distance = distance }; }
+        public static IntentEvent BurnNear(string body, float distance) { return new IntentEvent { kind = IntentKind.BurnNear, body = body, distance = distance }; }
+        public static IntentEvent UseWormhole() { return new IntentEvent { kind = IntentKind.UseWormhole, body = "", distance = 0f }; }
+
+        public override string ToString()
+        {
+            switch (kind)
+            {
+                case IntentKind.PassNear: return "pass " + body + " <= " + distance.ToString("0.0#");
+                case IntentKind.BurnNear: return "burn near " + body + " <= " + distance.ToString("0.0#");
+                default: return "use wormhole";
+            }
+        }
+    }
+
     [Serializable]
     public class StageDefinition
     {
@@ -128,6 +168,9 @@ namespace Gravito
         public float windowMax = 10f;
 
         public List<Objective> objectives = new List<Objective>();
+
+        /// <summary>Events the stage's concept must produce on solution paths (design rule 4).</summary>
+        public List<IntentEvent> intents = new List<IntentEvent>();
 
         /// <summary>
         /// Area the camera should frame: launch pad, station, beacons, wormholes and bodies (including
