@@ -159,6 +159,7 @@ namespace UnityEngine
         public float x, y, z, w;
         public Vector4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; }
         public static implicit operator Vector4(Vector3 v) { return new Vector4(); }
+        public static implicit operator Vector4(Vector2 v) { return new Vector4(); }
     }
     public struct Quaternion
     {
@@ -597,6 +598,7 @@ namespace UnityEngine
     }
     public class Canvas : Behaviour { public RenderMode renderMode; public int sortingOrder; public bool pixelPerfect, isRootCanvas; public float scaleFactor, planeDistance; public Camera worldCamera; public static void ForceUpdateCanvases() { } }
     public enum RenderMode { ScreenSpaceOverlay, ScreenSpaceCamera, WorldSpace }
+    public sealed class CanvasRenderer : Component { public void SetAlpha(float a) { } public float GetAlpha() { return 1f; } public void SetColor(Color c) { } }
     public class CanvasGroup : Behaviour { public float alpha; public bool interactable, blocksRaycasts; }
     public enum TextAnchor { UpperLeft, UpperCenter, UpperRight, MiddleLeft, MiddleCenter, MiddleRight, LowerLeft, LowerCenter, LowerRight }
     public enum FontStyle { Normal, Bold, Italic, BoldAndItalic }
@@ -661,8 +663,24 @@ namespace UnityEngine.UI
 {
     using UnityEngine.Events;
     using UnityEngine.EventSystems;
-    public class Graphic : UIBehaviour { public Color color; public bool raycastTarget; public RectTransform rectTransform; public Material material; }
-    public class MaskableGraphic : Graphic { }
+    public class Graphic : UIBehaviour
+    {
+        public Color color; public bool raycastTarget; public RectTransform rectTransform; public Material material;
+        public CanvasRenderer canvasRenderer { get { return null; } }
+        protected virtual void OnPopulateMesh(VertexHelper vh) { }
+        public virtual void SetVerticesDirty() { }
+        public virtual void SetAllDirty() { }
+        public Rect GetPixelAdjustedRect() { return new Rect(); }
+        public virtual void CrossFadeColor(Color c, float d, bool i, bool a) { }
+    }
+    public class MaskableGraphic : Graphic { public bool maskable; }
+    public class VertexHelper
+    {
+        public int currentVertCount { get { return 0; } }
+        public void Clear() { }
+        public void AddVert(Vector3 position, Color32 color, Vector4 uv0) { }
+        public void AddTriangle(int a, int b, int c) { }
+    }
     public class Image : MaskableGraphic
     {
         public Sprite sprite;

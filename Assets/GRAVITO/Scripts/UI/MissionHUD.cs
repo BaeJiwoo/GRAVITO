@@ -7,9 +7,10 @@ using UnityEngine.UI;
 namespace Gravito
 {
     /// <summary>
-    /// Mission HUD built in code: top bar (menu, title, best stars, objectives), hint line,
-    /// bottom panel (tools, fine aim, launch window, launch / reset / remove), flight panel,
-    /// briefing card, result card and mission select. Reports its screen coverage to CameraRig.
+    /// Mission HUD in FUI style, built in code from drawn primitives (FuiFrame, FuiGlyph, FuiBar,
+    /// FuiRuler — no sprites except the star icon): top bar (menu, title, best stars, objectives),
+    /// hint line, bottom panel (tools, fine aim with FINE toggle, launch window, launch / reset / remove),
+    /// flight panel, briefing, flight report and mission select. Reports its screen coverage to CameraRig.
     /// </summary>
     [DefaultExecutionOrder(100)]
     public class MissionHUD : MonoBehaviour
@@ -24,6 +25,10 @@ namespace Gravito
         private const float Pad = 22f;
         private const float RowHeight = 116f;
         private const float Gap = 14f;
+        private const float HeaderHeight = 66f;
+
+        private static readonly Color ChipFill = new Color(0.3f, 0.95f, 1f, 0.05f);
+        private static readonly Color CellFill = new Color(0f, 0.02f, 0.04f, 0.45f);
 
         private Canvas canvas;
         private RectTransform safe;
@@ -36,7 +41,8 @@ namespace Gravito
         private Text subtitleText;
         private Text attemptsText;
         private readonly Image[] bestStars = new Image[3];
-        private readonly Image[] chipImages = new Image[3];
+        private readonly FuiFrame[] chipFrames = new FuiFrame[3];
+        private readonly FuiGlyph[] chipMarks = new FuiGlyph[3];
         private readonly Text[] chipTexts = new Text[3];
         private Text hintText;
 
@@ -44,10 +50,15 @@ namespace Gravito
         private RectTransform aimGroup;
         private readonly List<Button> toolButtons = new List<Button>();
         private readonly List<ToolMode> toolModes = new List<ToolMode>();
-        private readonly List<Image> toolImages = new List<Image>();
+        private readonly List<FuiFrame> toolFrames = new List<FuiFrame>();
         private readonly List<Text> toolTexts = new List<Text>();
         private Text angleText;
         private Text powerText;
+        private FuiRuler angleRuler;
+        private FuiBar powerBar;
+        private FuiFrame fineFrame;
+        private Text fineText;
+        private bool fineMode;
         private Text windowText;
         private Slider windowSlider;
         private Text strengthText;
@@ -62,17 +73,18 @@ namespace Gravito
 
         // overlays
         private GameObject briefing;
-        private RectTransform briefingPanel;
+        private RectTransform briefingContent;
         private GameObject result;
-        private RectTransform resultPanel;
+        private RectTransform resultContent;
         private GameObject select;
-        private RectTransform selectPanel;
+        private RectTransform selectContent;
         private Text resultTitle;
         private Text resultRecord;
+        private FuiFrame resultRecordFrame;
         private readonly Image[] resultStars = new Image[3];
         private readonly Text[] resultObjectiveTexts = new Text[3];
-        private readonly Image[] resultObjectiveMarks = new Image[3];
-        private Text resultStats;
+        private readonly FuiGlyph[] resultObjectiveMarks = new FuiGlyph[3];
+        private readonly Text[] resultStatValues = new Text[3];
         private Text nextText;
 
         // change tracking
@@ -85,6 +97,7 @@ namespace Gravito
         private int shownBeacons = -1;
         private string shownHint;
         private int shownVersion = -1;
+        private bool shownFine = true;
         private float failHintUntil;
         private string failHint;
 
@@ -92,6 +105,13 @@ namespace Gravito
         private static void ResetStatics()
         {
             Instance = null;
+        }
+
+        /// <summary>FINE toggle: buttons nudge 0.1° / 0.2 % instead of 0.5° / 1 % (keyboard Shift does the same).</summary>
+        public bool FineMode
+        {
+            get { return fineMode; }
+            set { fineMode = value; }
         }
 
         private void Awake()
@@ -170,16 +190,75 @@ namespace Gravito
             return rt;
         }
 
+        private static RectTransform BottomCenter(RectTransform rt, float x, float y, float w, float h, float pivotX)
+        {
+            rt.anchorMin = new Vector2(0.5f, 0f);
+            rt.anchorMax = new Vector2(0.5f, 0f);
+            rt.pivot = new Vector2(pivotX, 0f);
+            rt.anchoredPosition = new Vector2(x, y);
+            rt.sizeDelta = new Vector2(w, h);
+            return rt;
+        }
+
         private static RectTransform RT(Component c)
         {
             return (RectTransform)c.transform;
         }
 
-        private static Button MakeButton(Transform parent, string label, int size, Color bg, out Text text, out Image image)
+        /// <summary>FUI button: chamfered frame, bold label. Primary buttons are filled with the accent.</summary>
+        private static Button MakeButton(Transform parent, string label, int size, bool primary, int cutCorners, out Text text, out FuiFrame frame)
         {
-            Button b = UIFactory.Button("Btn_" + label, parent, label, size, out text, out image);
-            image.color = bg;
+            Button b = UIFactory.Button("Btn_" + label, parent, label, size, out text, out frame);
+            frame.cutCorners = cutCorners;
+            if (primary)
+            {
+                frame.Set(UIFactory.AccentFill, UIFactory.Accent);
+                frame.bracket = 14f;
+                frame.bracketOffset = 6f;
+                text.color = UIFactory.TextOnAccent;
+            }
             return b;
+        }
+
+        private static Button GlyphButton(Transform parent, string name, FuiGlyphKind kind, int cutCorners, out FuiFrame frame)
+        {
+            Text unused;
+            Button b = MakeButton(parent, name, 10, false, cutCorners, out unused, out frame);
+            unused.text = "";
+            FuiGlyph g = UIFactory.Glyph("Icon", frame.transform, kind, UIFactory.TextMain);
+            UIFactory.Stretch(RT(g), 30f, 30f, 30f, 30f);
+            return b;
+        }
+
+        /// <summary>Thin sweeping line over a panel: the FUI "live display" cue.</summary>
+        private static void AddScanline(Transform parent, float period, float offset)
+        {
+            Image line = UIFactory.Image("Scan", parent, new Color(0.3f, 0.95f, 1f, 0.07f), null);
+            line.raycastTarget = false;
+            RectTransform r = RT(line);
+            r.anchorMin = new Vector2(0f, 1f);
+            r.anchorMax = new Vector2(1f, 1f);
+            r.pivot = new Vector2(0.5f, 1f);
+            r.sizeDelta = new Vector2(-24f, 3f);
+            FuiScanline s = line.gameObject.AddComponent<FuiScanline>();
+            s.period = period;
+            s.offset = offset;
+        }
+
+        /// <summary>Data cell: small caption top-left, big value, optional instrument strip along the bottom.</summary>
+        private static FuiFrame Cell(Transform parent, string caption, float x, float y, float w, float h, int valueSize, out Text value)
+        {
+            FuiFrame f = UIFactory.Frame("Cell_" + caption, parent, CellFill, UIFactory.LineDim, Fui.TR);
+            f.cut = 10f;
+            f.lineWidth = 1.5f;
+            f.raycastTarget = false;
+            TL(RT(f), x, y, w, h);
+            Text c = UIFactory.Caption("Caption", f.transform, caption, 19, TextAnchor.UpperLeft);
+            TL(RT(c), 12f, 7f, w - 24f, 24f);
+            value = UIFactory.Text("Value", f.transform, "", valueSize, TextAnchor.MiddleRight, UIFactory.TextMain);
+            value.fontStyle = FontStyle.Bold;
+            TL(RT(value), 12f, 22f, w - 26f, h - 40f);
+            return f;
         }
 
         // ================================================================== build
@@ -209,10 +288,13 @@ namespace Gravito
             h.anchorMin = new Vector2(0.5f, 1f);
             h.anchorMax = new Vector2(0.5f, 1f);
             h.pivot = new Vector2(0.5f, 1f);
-            h.anchoredPosition = new Vector2(0f, -(Margin + TopBarHeight + 14f));
+            h.anchoredPosition = new Vector2(0f, -(Margin + TopBarHeight + 18f));
             h.sizeDelta = new Vector2(1000f, 90f);
 
-            Image panel = UIFactory.Image("BottomPanel", safe, UIFactory.Panel, UIFactory.Rounded);
+            FuiFrame panel = UIFactory.Frame("BottomPanel", safe, UIFactory.Panel, UIFactory.Line, Fui.TL | Fui.BR);
+            panel.cut = 26f;
+            panel.bracket = 26f;
+            panel.ticks = 40;
             bottomPanel = RT(panel);
             bottomPanel.anchorMin = new Vector2(0.5f, 0f);
             bottomPanel.anchorMax = new Vector2(0.5f, 0f);
@@ -225,7 +307,10 @@ namespace Gravito
 
         private void BuildTopBar()
         {
-            Image bg = UIFactory.Image("TopBar", safe, UIFactory.Panel, UIFactory.Rounded);
+            FuiFrame bg = UIFactory.Frame("TopBar", safe, UIFactory.Panel, UIFactory.Line, Fui.TL | Fui.BR);
+            bg.cut = 26f;
+            bg.bracket = 26f;
+            bg.notch = 70f;
             topBar = RT(bg);
             // Fixed-width centered column: identical on portrait phones, tidy on wide editor windows.
             topBar.anchorMin = new Vector2(0.5f, 1f);
@@ -233,34 +318,23 @@ namespace Gravito
             topBar.pivot = new Vector2(0.5f, 1f);
             topBar.sizeDelta = new Vector2(ColumnWidth, TopBarHeight);
             topBar.anchoredPosition = new Vector2(0f, -Margin);
+            AddScanline(topBar, 4.2f, 0f);
 
-            // Menu button with a drawn "hamburger" icon (no font glyph needed).
-            Text menuLabel;
-            Image menuImage;
-            Button menu = MakeButton(topBar, "", 10, UIFactory.AccentDim, out menuLabel, out menuImage);
-            TL(RT(menuImage), 20f, 20f, 110f, 110f);
-            for (int i = 0; i < 3; i++)
-            {
-                Image bar = UIFactory.Image("Bar" + i, menuImage.transform, UIFactory.TextMain, null);
-                bar.raycastTarget = false;
-                RectTransform br = RT(bar);
-                br.anchorMin = new Vector2(0.5f, 0.5f);
-                br.anchorMax = new Vector2(0.5f, 0.5f);
-                br.sizeDelta = new Vector2(52f, 7f);
-                br.anchoredPosition = new Vector2(0f, 16f - i * 16f);
-            }
+            FuiFrame menuFrame;
+            Button menu = GlyphButton(topBar, "Menu", FuiGlyphKind.Menu, Fui.TL | Fui.BR, out menuFrame);
+            TL(RT(menuFrame), 20f, 22f, 110f, 106f);
             menu.onClick.AddListener(() => ShowSelect(true));
 
             titleText = UIFactory.Text("Title", topBar, "", 40, TextAnchor.MiddleLeft, UIFactory.TextMain);
             titleText.fontStyle = FontStyle.Bold;
-            TL(RT(titleText), 150f, 22f, 520f, 58f);
-            subtitleText = UIFactory.Text("Subtitle", topBar, "", 26, TextAnchor.MiddleLeft, UIFactory.TextDim);
-            TL(RT(subtitleText), 150f, 82f, 520f, 40f);
+            TL(RT(titleText), 152f, 20f, 520f, 58f);
+            subtitleText = UIFactory.Text("Subtitle", topBar, "", 25, TextAnchor.MiddleLeft, UIFactory.TextDim);
+            TL(RT(subtitleText), 152f, 80f, 520f, 40f);
 
             Text helpLabel;
-            Image helpImage;
-            Button help = MakeButton(topBar, "?", 48, UIFactory.AccentDim, out helpLabel, out helpImage);
-            TR(RT(helpImage), 20f, 20f, 110f, 110f);
+            FuiFrame helpFrame;
+            Button help = MakeButton(topBar, "?", 46, false, Fui.TR | Fui.BL, out helpLabel, out helpFrame);
+            TR(RT(helpFrame), 20f, 22f, 110f, 106f);
             help.onClick.AddListener(() =>
             {
                 if (MissionManager.Instance != null)
@@ -271,20 +345,25 @@ namespace Gravito
 
             for (int i = 0; i < 3; i++)
             {
-                bestStars[i] = UIFactory.StarImage("Best" + i, topBar, 52f);
-                TR(RT(bestStars[i]), 150f + (2 - i) * 58f, 26f, 52f, 52f);
+                bestStars[i] = UIFactory.StarImage("Best" + i, topBar, 48f);
+                TR(RT(bestStars[i]), 152f + (2 - i) * 54f, 26f, 48f, 48f);
             }
-            attemptsText = UIFactory.Text("Attempts", topBar, "", 24, TextAnchor.MiddleRight, UIFactory.TextDim);
-            TR(RT(attemptsText), 150f, 86f, 220f, 36f);
+            attemptsText = UIFactory.Text("Attempts", topBar, "", 23, TextAnchor.MiddleRight, UIFactory.TextDim);
+            TR(RT(attemptsText), 152f, 84f, 220f, 36f);
 
-            float chipW = (1080f - Margin * 2f - 40f - 24f) / 3f;
+            float chipW = (ColumnWidth - 40f - 24f) / 3f;
             for (int i = 0; i < 3; i++)
             {
-                chipImages[i] = UIFactory.Image("Objective" + i, topBar, new Color(0.1f, 0.3f, 0.4f, 0.45f), UIFactory.Rounded);
-                chipImages[i].raycastTarget = false;
-                TL(RT(chipImages[i]), 20f + i * (chipW + 12f), 146f, chipW, 50f);
-                chipTexts[i] = UIFactory.Text("Text", chipImages[i].transform, "", 22, TextAnchor.MiddleCenter, UIFactory.TextMain);
-                UIFactory.Stretch(RT(chipTexts[i]), 8f, 8f, 0f, 0f);
+                chipFrames[i] = UIFactory.Frame("Objective" + i, topBar, ChipFill, UIFactory.LineDim, Fui.BL | Fui.TR);
+                chipFrames[i].cut = 12f;
+                chipFrames[i].lineWidth = 1.5f;
+                chipFrames[i].raycastTarget = false;
+                TL(RT(chipFrames[i]), 20f + i * (chipW + 12f), 146f, chipW, 50f);
+                chipMarks[i] = UIFactory.Glyph("Mark", chipFrames[i].transform, FuiGlyphKind.SquareOutline, UIFactory.LineDim);
+                chipMarks[i].stroke = 3f;
+                TL(RT(chipMarks[i]), 14f, 13f, 24f, 24f);
+                chipTexts[i] = UIFactory.Text("Text", chipFrames[i].transform, "", 21, TextAnchor.MiddleLeft, UIFactory.TextMain);
+                UIFactory.Stretch(RT(chipTexts[i]), 48f, 8f, 0f, 0f);
             }
         }
 
@@ -298,7 +377,7 @@ namespace Gravito
             }
             toolButtons.Clear();
             toolModes.Clear();
-            toolImages.Clear();
+            toolFrames.Clear();
             toolTexts.Clear();
             windowSlider = null;
             windowText = null;
@@ -307,10 +386,10 @@ namespace Gravito
 
             aimGroup = UIFactory.Rect("AimGroup", bottomPanel);
             UIFactory.Stretch(aimGroup, 0f, 0f, 0f, 0f);
-            float inner = 1080f - Margin * 2f - Pad * 2f;
-            float y = Pad;
+            float inner = ColumnWidth - Pad * 2f;
+            float y = Pad + 6f;
 
-            // Tools row.
+            // Tools row: segmented tabs.
             List<ToolMode> modes = new List<ToolMode> { ToolMode.Aim };
             if (st.isSandbox)
             {
@@ -329,73 +408,115 @@ namespace Gravito
                 {
                     ToolMode mode = modes[i];
                     Text t;
-                    Image img;
-                    Button b = MakeButton(aimGroup, ToolLabel(st, mode), 32, UIFactory.AccentDim, out t, out img);
-                    TL(RT(img), Pad + i * (w + Gap), y, w, RowHeight - 10f);
+                    FuiFrame f;
+                    Button b = MakeButton(aimGroup, ToolLabel(st, mode), 30, false, i % 2 == 0 ? Fui.TL | Fui.BR : Fui.TR | Fui.BL, out t, out f);
+                    TL(RT(f), Pad + i * (w + Gap), y, w, RowHeight - 24f);
                     b.onClick.AddListener(() => MissionManager.Instance.SetMode(mode));
                     toolButtons.Add(b);
                     toolModes.Add(mode);
-                    toolImages.Add(img);
+                    toolFrames.Add(f);
                     toolTexts.Add(t);
                 }
-                y += RowHeight - 10f + Gap;
+                y += RowHeight - 24f + Gap;
             }
 
-            // Fine aim row: [<] ANGLE [>]   [-] POWER [+]
+            // Fine aim row: [<] ANGLE [>]   [-] POWER [+]   [FINE]
             {
-                float bw = 104f;
-                float half = (inner - Gap) * 0.5f;
-                float rw = half - bw * 2f;
-                AddNudge(aimGroup, "<", Pad, y, bw, () => MissionManager.Instance.NudgeAngle(0.5f));
-                angleText = UIFactory.Text("Angle", aimGroup, "", 30, TextAnchor.MiddleCenter, UIFactory.TextMain);
-                TL(RT(angleText), Pad + bw, y, rw, RowHeight - 10f);
-                AddNudge(aimGroup, ">", Pad + bw + rw, y, bw, () => MissionManager.Instance.NudgeAngle(-0.5f));
+                float h = RowHeight - 6f;
+                float fineW = 112f;
+                float bw = 90f;
+                float half = (inner - fineW - Gap * 2f) * 0.5f;
+                float cw = half - bw * 2f - 8f;
+                FuiFrame f;
+                GlyphButton(aimGroup, "AngleUp", FuiGlyphKind.ChevronLeft, Fui.TL | Fui.BL, out f).onClick.AddListener(() => MissionManager.Instance.NudgeAngle(fineMode ? 0.1f : 0.5f));
+                TL(RT(f), Pad, y, bw, h);
+                Cell(aimGroup, "ANGLE", Pad + bw + 4f, y, cw, h, 36, out angleText);
+                angleRuler = UIFactory.Ruler("AngleRuler", aimGroup, 24, 6);
+                angleRuler.minor = 6f;
+                angleRuler.major = 12f;
+                angleRuler.baseline = 1.5f;
+                angleRuler.lineColor = UIFactory.LineDim;
+                TL(RT(angleRuler), Pad + bw + 16f, y + h - 22f, cw - 24f, 16f);
+                GlyphButton(aimGroup, "AngleDown", FuiGlyphKind.ChevronRight, Fui.TR | Fui.BR, out f).onClick.AddListener(() => MissionManager.Instance.NudgeAngle(fineMode ? -0.1f : -0.5f));
+                TL(RT(f), Pad + bw + cw + 8f, y, bw, h);
+
                 float x2 = Pad + half + Gap;
-                AddNudge(aimGroup, "-", x2, y, bw, () => MissionManager.Instance.NudgePower(-0.01f));
-                powerText = UIFactory.Text("Power", aimGroup, "", 30, TextAnchor.MiddleCenter, UIFactory.TextMain);
-                TL(RT(powerText), x2 + bw, y, rw, RowHeight - 10f);
-                AddNudge(aimGroup, "+", x2 + bw + rw, y, bw, () => MissionManager.Instance.NudgePower(0.01f));
-                y += RowHeight - 10f + Gap;
+                GlyphButton(aimGroup, "PowerDown", FuiGlyphKind.Minus, Fui.TL | Fui.BL, out f).onClick.AddListener(() => MissionManager.Instance.NudgePower(fineMode ? -0.002f : -0.01f));
+                TL(RT(f), x2, y, bw, h);
+                Cell(aimGroup, "POWER", x2 + bw + 4f, y, cw, h, 36, out powerText);
+                powerBar = UIFactory.Bar("PowerBar", aimGroup, 16);
+                powerBar.gap = 3f;
+                powerBar.skew = 4f;
+                TL(RT(powerBar), x2 + bw + 16f, y + h - 22f, cw - 24f, 12f);
+                GlyphButton(aimGroup, "PowerUp", FuiGlyphKind.Plus, Fui.TR | Fui.BR, out f).onClick.AddListener(() => MissionManager.Instance.NudgePower(fineMode ? 0.002f : 0.01f));
+                TL(RT(f), x2 + bw + cw + 8f, y, bw, h);
+
+                Button fine = MakeButton(aimGroup, "FINE", 24, false, Fui.TL | Fui.BR, out fineText, out fineFrame);
+                TL(RT(fineFrame), Pad + inner - fineW, y, fineW, h);
+                fine.onClick.AddListener(() => FineMode = !FineMode);
+                shownFine = !fineMode;
+                y += h + Gap;
             }
 
             if (st.timingWindow)
             {
-                windowText = UIFactory.Text("Window", aimGroup, "", 28, TextAnchor.MiddleLeft, UIFactory.TextMain);
-                TL(RT(windowText), Pad + 8f, y, 300f, RowHeight - 16f);
+                // WINDOW: [cell] [<] slider [>] — the nudges step 0.1 s (FINE: 0.02 s), like , . (Shift) on a keyboard.
+                float h = RowHeight - 16f;
+                float cellW = 250f;
+                float bw = 84f;
+                FuiFrame cell = Cell(aimGroup, "WINDOW", Pad, y, cellW, h, 34, out windowText);
+                cell.cutCorners = Fui.BL;
+                FuiFrame f;
+                GlyphButton(aimGroup, "WindowDown", FuiGlyphKind.ChevronLeft, Fui.TL | Fui.BL, out f).onClick.AddListener(() => NudgeWindow(-1f));
+                TL(RT(f), Pad + cellW + 8f, y, bw, h);
+                float sx = Pad + cellW + 8f + bw + 8f;
                 windowSlider = UIFactory.Slider("WindowSlider", aimGroup, 0f, st.windowMax, 0f);
-                TL(RT(windowSlider), Pad + 300f, y, inner - 300f, RowHeight - 16f);
+                TL(RT(windowSlider), sx, y, inner + Pad - sx - bw - 8f, h);
                 windowSlider.onValueChanged.AddListener(v => MissionManager.Instance.SetLaunchTime(v));
-                y += RowHeight - 16f + Gap;
+                GlyphButton(aimGroup, "WindowUp", FuiGlyphKind.ChevronRight, Fui.TR | Fui.BR, out f).onClick.AddListener(() => NudgeWindow(1f));
+                TL(RT(f), Pad + inner - bw, y, bw, h);
+                y += h + Gap;
             }
 
             if (st.isSandbox)
             {
-                strengthText = UIFactory.Text("Strength", aimGroup, "", 28, TextAnchor.MiddleLeft, UIFactory.TextMain);
-                TL(RT(strengthText), Pad + 8f, y, 300f, RowHeight - 16f);
+                FuiFrame cell = Cell(aimGroup, "MASS", Pad, y, 300f, RowHeight - 16f, 34, out strengthText);
+                cell.cutCorners = Fui.BL;
                 strengthSlider = UIFactory.Slider("StrengthSlider", aimGroup, 1f, 30f, st.anchorMu);
-                TL(RT(strengthSlider), Pad + 300f, y, inner - 300f, RowHeight - 16f);
+                TL(RT(strengthSlider), Pad + 312f, y, inner - 312f, RowHeight - 16f);
                 strengthSlider.onValueChanged.AddListener(v => MissionManager.Instance.SetAnchorStrength(v));
                 y += RowHeight - 16f + Gap;
             }
 
             // Actions.
             {
-                float side = 240f;
+                float side = 230f;
                 Text t;
-                Image img;
-                Button reset = MakeButton(aimGroup, "RESET", 32, UIFactory.AccentDim, out t, out img);
-                TL(RT(img), Pad, y, side, RowHeight);
+                FuiFrame f;
+                Button reset = MakeButton(aimGroup, "RESET", 30, false, Fui.TL | Fui.BL, out t, out f);
+                TL(RT(f), Pad, y, side, RowHeight);
                 reset.onClick.AddListener(() => MissionManager.Instance.ResetPlan());
 
                 Text launchLabel;
-                launchButton = MakeButton(aimGroup, "LAUNCH", 44, new Color(0.2f, 0.95f, 1f, 0.42f), out launchLabel, out img);
-                TL(RT(img), Pad + side + Gap, y, inner - side * 2f - Gap * 2f, RowHeight);
+                launchButton = MakeButton(aimGroup, "LAUNCH", 44, true, Fui.TL | Fui.BR, out launchLabel, out f);
+                TL(RT(f), Pad + side + Gap, y, inner - side * 2f - Gap * 2f, RowHeight);
+                for (int k = 0; k < 2; k++)
+                {
+                    FuiGlyph chevron = UIFactory.Glyph("Chevron" + k, f.transform, FuiGlyphKind.ChevronRight, UIFactory.TextOnAccent);
+                    chevron.stroke = 5f;
+                    RectTransform cr = RT(chevron);
+                    cr.anchorMin = new Vector2(1f, 0.5f);
+                    cr.anchorMax = new Vector2(1f, 0.5f);
+                    cr.pivot = new Vector2(1f, 0.5f);
+                    cr.anchoredPosition = new Vector2(-34f - k * 22f, 0f);
+                    cr.sizeDelta = new Vector2(30f, 40f);
+                }
                 launchButton.onClick.AddListener(() => MissionManager.Instance.Launch());
 
-                removeButton = MakeButton(aimGroup, "REMOVE", 32, UIFactory.AccentDim, out t, out img);
-                TL(RT(img), Pad + inner - side, y, side, RowHeight);
+                removeButton = MakeButton(aimGroup, "REMOVE", 30, false, Fui.TR | Fui.BR, out t, out f);
+                TL(RT(f), Pad + inner - side, y, side, RowHeight);
                 removeButton.onClick.AddListener(() => MissionManager.Instance.RemoveSelected());
-                y += RowHeight + Pad;
+                y += RowHeight + Pad + 6f;
             }
 
             float height = y;
@@ -405,18 +526,34 @@ namespace Gravito
             // Flight group occupies the same panel.
             flightGroup = UIFactory.Rect("FlightGroup", bottomPanel);
             UIFactory.Stretch(flightGroup, 0f, 0f, 0f, 0f);
+            FuiGlyph live = UIFactory.Glyph("Live", flightGroup, FuiGlyphKind.Dot, UIFactory.Red);
+            live.gameObject.AddComponent<FuiBlink>();
+            RectTransform lr = RT(live);
+            lr.anchorMin = new Vector2(0f, 0.5f);
+            lr.anchorMax = new Vector2(0f, 0.5f);
+            lr.pivot = new Vector2(0f, 0.5f);
+            lr.anchoredPosition = new Vector2(Pad + 6f, 26f);
+            lr.sizeDelta = new Vector2(30f, 30f);
+            Text liveLabel = UIFactory.Caption("LiveLabel", flightGroup, "IN FLIGHT  //  TELEMETRY", 21, TextAnchor.MiddleLeft);
+            RectTransform llr = RT(liveLabel);
+            llr.anchorMin = new Vector2(0f, 0.5f);
+            llr.anchorMax = new Vector2(0f, 0.5f);
+            llr.pivot = new Vector2(0f, 0.5f);
+            llr.anchoredPosition = new Vector2(Pad + 42f, 26f);
+            llr.sizeDelta = new Vector2(520f, 30f);
             flightText = UIFactory.Text("FlightInfo", flightGroup, "", 34, TextAnchor.MiddleLeft, UIFactory.TextMain);
+            flightText.fontStyle = FontStyle.Bold;
             RectTransform ft = RT(flightText);
             ft.anchorMin = new Vector2(0f, 0.5f);
             ft.anchorMax = new Vector2(0f, 0.5f);
             ft.pivot = new Vector2(0f, 0.5f);
-            ft.anchoredPosition = new Vector2(Pad + 10f, 0f);
-            ft.sizeDelta = new Vector2(560f, RowHeight);
+            ft.anchoredPosition = new Vector2(Pad + 8f, -22f);
+            ft.sizeDelta = new Vector2(600f, 60f);
             {
                 Text t;
-                Image img;
-                Button speed = MakeButton(flightGroup, "x1", 34, UIFactory.AccentDim, out speedButtonText, out img);
-                RectTransform r = RT(img);
+                FuiFrame f;
+                Button speed = MakeButton(flightGroup, "x1", 34, false, Fui.TL | Fui.BL, out speedButtonText, out f);
+                RectTransform r = RT(f);
                 r.anchorMin = new Vector2(1f, 0.5f);
                 r.anchorMax = new Vector2(1f, 0.5f);
                 r.pivot = new Vector2(1f, 0.5f);
@@ -424,8 +561,10 @@ namespace Gravito
                 r.sizeDelta = new Vector2(150f, RowHeight);
                 speed.onClick.AddListener(() => MissionManager.Instance.FastForward = !MissionManager.Instance.FastForward);
 
-                Button abort = MakeButton(flightGroup, "ABORT", 34, new Color(1f, 0.45f, 0.3f, 0.3f), out t, out img);
-                r = RT(img);
+                Button abort = MakeButton(flightGroup, "ABORT", 34, false, Fui.TR | Fui.BR, out t, out f);
+                f.Set(new Color(1f, 0.33f, 0.3f, 0.12f), UIFactory.Red);
+                t.color = UIFactory.Red;
+                r = RT(f);
                 r.anchorMin = new Vector2(1f, 0.5f);
                 r.anchorMax = new Vector2(1f, 0.5f);
                 r.pivot = new Vector2(1f, 0.5f);
@@ -435,13 +574,10 @@ namespace Gravito
             }
         }
 
-        private static void AddNudge(Transform parent, string label, float x, float y, float w, UnityEngine.Events.UnityAction action)
+        private void NudgeWindow(float sign)
         {
-            Text t;
-            Image img;
-            Button b = MakeButton(parent, label, 44, UIFactory.AccentDim, out t, out img);
-            TL(RT(img), x, y, w, RowHeight - 10f);
-            b.onClick.AddListener(action);
+            MissionManager m = MissionManager.Instance;
+            m.SetLaunchTime((float)m.Plan.launchTime + sign * (fineMode ? 0.02f : 0.1f));
         }
 
         private static string ToolLabel(StageDefinition st, ToolMode mode)
@@ -457,80 +593,123 @@ namespace Gravito
 
         // ------------------------------------------------------------------ overlays
 
-        private GameObject Overlay(string name, out RectTransform panel, float width, float height)
+        /// <summary>Full-screen dim + FUI panel with a header strip. Returns the content rect (below the header).</summary>
+        private GameObject Overlay(string name, string header, out RectTransform content, out RectTransform panel, float width, float height)
         {
-            Image dim = UIFactory.Image(name, safe, new Color(0f, 0.01f, 0.03f, 0.72f), null);
+            Image dim = UIFactory.Image(name, safe, new Color(0f, 0.01f, 0.03f, 0.78f), null);
             UIFactory.Stretch(RT(dim), 0f, 0f, 0f, 0f);
-            Image p = UIFactory.Image("Panel", dim.transform, new Color(0.02f, 0.07f, 0.12f, 0.96f), UIFactory.Rounded);
+            FuiFrame p = UIFactory.Frame("Panel", dim.transform, new Color(0.01f, 0.045f, 0.075f, 0.96f), UIFactory.Line, Fui.TL | Fui.BR);
+            p.cut = 34f;
+            p.bracket = 34f;
+            p.bracketOffset = 9f;
+            p.ticks = 28;
             panel = RT(p);
             panel.anchorMin = new Vector2(0.5f, 0.5f);
             panel.anchorMax = new Vector2(0.5f, 0.5f);
             panel.pivot = new Vector2(0.5f, 0.5f);
             panel.anchoredPosition = Vector2.zero;
             panel.sizeDelta = new Vector2(width, height);
+
+            FuiFrame strip = UIFactory.Frame("Header", panel, new Color(0.3f, 0.95f, 1f, 0.1f), new Color(0f, 0f, 0f, 0f), Fui.TL);
+            strip.cut = 30f;
+            strip.raycastTarget = false;
+            TL(RT(strip), 4f, 4f, width - 8f, HeaderHeight - 8f);
+            Text h = UIFactory.Text("Title", strip.transform, "//  " + header, 26, TextAnchor.MiddleLeft, UIFactory.Accent);
+            h.fontStyle = FontStyle.Bold;
+            UIFactory.Stretch(RT(h), 44f, 20f, 0f, 0f);
+            Text tag = UIFactory.Caption("Tag", strip.transform, "GRAVITO NAV-SYS", 18, TextAnchor.MiddleRight);
+            UIFactory.Stretch(RT(tag), 20f, 26f, 0f, 0f);
+            FuiRuler rule = UIFactory.Ruler("Rule", panel, 60, 10);
+            rule.minor = 4f;
+            rule.major = 10f;
+            rule.baseline = 1.5f;
+            rule.lineColor = UIFactory.LineDim;
+            TL(RT(rule), 20f, HeaderHeight, width - 40f, 12f);
+            AddScanline(panel, 5.5f, 1.3f);
+
+            content = UIFactory.Rect("Content", panel);
+            UIFactory.Stretch(content, 0f, 0f, 0f, HeaderHeight + 8f);
             dim.gameObject.SetActive(false);
             return dim.gameObject;
         }
 
+        private static void ClearChildren(RectTransform rt)
+        {
+            for (int i = rt.childCount - 1; i >= 0; i--)
+            {
+                Destroy(rt.GetChild(i).gameObject);
+            }
+        }
+
         private void BuildBriefing()
         {
-            briefing = Overlay("Briefing", out briefingPanel, 960f, 1150f);
+            RectTransform panel;
+            briefing = Overlay("Briefing", "MISSION BRIEFING", out briefingContent, out panel, 960f, 1230f);
         }
 
         private void FillBriefing(StageDefinition st)
         {
-            for (int i = briefingPanel.childCount - 1; i >= 0; i--)
-            {
-                Destroy(briefingPanel.GetChild(i).gameObject);
-            }
+            ClearChildren(briefingContent);
             float w = 960f - 96f;
-            Text chapter = UIFactory.Text("Chapter", briefingPanel,
-                st.isSandbox ? "SANDBOX" : "CHAPTER " + st.chapter + "  ·  " + StageLibrary.ChapterName(st.chapter), 28, TextAnchor.MiddleLeft, UIFactory.TextDim);
-            TL(RT(chapter), 48f, 40f, w, 40f);
+            Text chapter = UIFactory.Caption("Chapter", briefingContent,
+                st.isSandbox ? "SANDBOX" : "CHAPTER " + st.chapter + "  ·  " + StageLibrary.ChapterName(st.chapter), 26, TextAnchor.MiddleLeft);
+            TL(RT(chapter), 48f, 22f, w, 40f);
 
-            Text title = UIFactory.Text("Title", briefingPanel, st.code + "   " + st.title, 58, TextAnchor.MiddleLeft, UIFactory.TextMain);
+            Text title = UIFactory.Text("Title", briefingContent, st.code + "  //  " + st.title, 56, TextAnchor.MiddleLeft, UIFactory.TextMain);
             title.fontStyle = FontStyle.Bold;
-            TL(RT(title), 48f, 90f, w, 76f);
+            TL(RT(title), 48f, 66f, w, 76f);
             if (st.isHard)
             {
-                Text hard = UIFactory.Text("Hard", briefingPanel, "HARD", 30, TextAnchor.MiddleCenter, UIFactory.Warn);
+                FuiFrame hardFrame = UIFactory.Frame("HardTag", briefingContent, new Color(1f, 0.55f, 0.28f, 0.12f), UIFactory.Warn, Fui.TL | Fui.BR);
+                hardFrame.cut = 10f;
+                hardFrame.raycastTarget = false;
+                TR(RT(hardFrame), 48f, 22f, 150f, 46f);
+                Text hard = UIFactory.Text("Hard", hardFrame.transform, "HARD", 28, TextAnchor.MiddleCenter, UIFactory.Warn);
                 hard.fontStyle = FontStyle.Bold;
-                TR(RT(hard), 48f, 44f, 140f, 44f);
+                UIFactory.Stretch(RT(hard), 0f, 0f, 0f, 0f);
             }
 
-            Text concept = UIFactory.Text("Concept", briefingPanel, st.concept, 36, TextAnchor.MiddleLeft, UIFactory.Accent);
-            TL(RT(concept), 48f, 180f, w, 52f);
+            FuiGlyph conceptMark = UIFactory.Glyph("ConceptMark", briefingContent, FuiGlyphKind.Diamond, UIFactory.Accent);
+            TL(RT(conceptMark), 48f, 166f, 22f, 22f);
+            Text concept = UIFactory.Text("Concept", briefingContent, st.concept, 34, TextAnchor.MiddleLeft, UIFactory.Accent);
+            TL(RT(concept), 84f, 152f, w - 36f, 50f);
 
-            Text lesson = UIFactory.WrapText("Lesson", briefingPanel, st.lesson, 34, TextAnchor.UpperLeft, UIFactory.TextMain);
-            TL(RT(lesson), 48f, 250f, w, 250f);
+            Text lesson = UIFactory.WrapText("Lesson", briefingContent, st.lesson, 32, TextAnchor.UpperLeft, UIFactory.TextMain);
+            TL(RT(lesson), 48f, 222f, w, 250f);
 
-            Text objectivesLabel = UIFactory.Text("ObjLabel", briefingPanel, "OBJECTIVES", 26, TextAnchor.MiddleLeft, UIFactory.TextDim);
-            TL(RT(objectivesLabel), 48f, 515f, w, 40f);
+            Text objectivesLabel = UIFactory.Caption("ObjLabel", briefingContent, "OBJECTIVES", 24, TextAnchor.MiddleLeft);
+            TL(RT(objectivesLabel), 48f, 492f, 300f, 36f);
+            FuiRuler objRule = UIFactory.Ruler("ObjRule", briefingContent, 40, 8);
+            objRule.minor = 4f;
+            objRule.major = 10f;
+            objRule.baseline = 1.5f;
+            objRule.lineColor = UIFactory.LineDim;
+            TL(RT(objRule), 220f, 504f, w - 172f, 12f);
             int best = st.isSandbox ? 0 : Progress.GetStars(st.id);
             for (int i = 0; i < st.objectives.Count && i < 3; i++)
             {
-                Image star = UIFactory.StarImage("Star" + i, briefingPanel, 46f);
-                TL(RT(star), 48f, 565f + i * 66f, 46f, 46f);
+                Image star = UIFactory.StarImage("Star" + i, briefingContent, 44f);
+                TL(RT(star), 48f, 544f + i * 64f, 44f, 44f);
                 star.color = i < best ? UIFactory.Gold : UIFactory.StarOff;
-                Text d = UIFactory.Text("Obj" + i, briefingPanel, st.objectives[i].Description, 32, TextAnchor.MiddleLeft, UIFactory.TextMain);
-                TL(RT(d), 112f, 565f + i * 66f, w - 64f, 46f);
+                Text d = UIFactory.Text("Obj" + i, briefingContent, st.objectives[i].Description, 30, TextAnchor.MiddleLeft, UIFactory.TextMain);
+                TL(RT(d), 110f, 544f + i * 64f, w - 62f, 44f);
             }
 
-            Text tools = UIFactory.WrapText("Tools", briefingPanel, ToolsText(st), 28, TextAnchor.UpperLeft, UIFactory.Accent);
-            TL(RT(tools), 48f, 780f, w, 80f);
-            Text controls = UIFactory.WrapText("Controls", briefingPanel,
-                "드래그: 조준 (발사대에서 멀수록 세게)  ·  < > - + : 미세 조정  ·  Space: 발사", 24, TextAnchor.UpperLeft, UIFactory.TextDim);
-            TL(RT(controls), 48f, 870f, w, 60f);
+            FuiFrame toolsFrame = UIFactory.Frame("ToolsFrame", briefingContent, CellFill, UIFactory.LineDim, Fui.TR | Fui.BL);
+            toolsFrame.cut = 14f;
+            toolsFrame.lineWidth = 1.5f;
+            toolsFrame.raycastTarget = false;
+            TL(RT(toolsFrame), 48f, 752f, w, 120f);
+            Text tools = UIFactory.WrapText("Tools", toolsFrame.transform, ToolsText(st), 27, TextAnchor.UpperLeft, UIFactory.Accent);
+            UIFactory.Stretch(RT(tools), 22f, 22f, 12f, 14f);
+            Text controls = UIFactory.WrapText("Controls", briefingContent,
+                "드래그: 조준 (발사대에서 멀수록 세게)  ·  < > - + : 미세 조정 (FINE: 더 작게)  ·  Space: 발사", 23, TextAnchor.UpperLeft, UIFactory.TextDim);
+            TL(RT(controls), 48f, 890f, w, 60f);
 
             Text startLabel;
-            Image startImage;
-            Button start = MakeButton(briefingPanel, "START", 46, new Color(0.2f, 0.95f, 1f, 0.42f), out startLabel, out startImage);
-            RectTransform sr = RT(startImage);
-            sr.anchorMin = new Vector2(0.5f, 0f);
-            sr.anchorMax = new Vector2(0.5f, 0f);
-            sr.pivot = new Vector2(0.5f, 0f);
-            sr.anchoredPosition = new Vector2(0f, 48f);
-            sr.sizeDelta = new Vector2(440f, 130f);
+            FuiFrame startFrame;
+            Button start = MakeButton(briefingContent, "START", 46, true, Fui.TL | Fui.BR, out startLabel, out startFrame);
+            BottomCenter(RT(startFrame), 0f, 54f, 440f, 124f, 0.5f);
             start.onClick.AddListener(() =>
             {
                 MissionManager m = MissionManager.Instance;
@@ -564,78 +743,85 @@ namespace Gravito
             {
                 parts.Add("도킹 속도 ≤ " + st.station.maxDockSpeed.ToString("0.0#"));
             }
-            return "도구: " + string.Join("  ·  ", parts.ToArray()) + "\n예상 경로: " + st.previewSeconds.ToString("0.#") + "초";
+            string limits = "예상 경로: " + st.previewSeconds.ToString("0.#") + "초";
+            if (st.maxFlightTime < 29f)
+            {
+                limits += "  ·  비행 제한 " + st.maxFlightTime.ToString("0.#") + "초";
+            }
+            return "도구: " + string.Join("  ·  ", parts.ToArray()) + "\n" + limits;
         }
 
         private void BuildResult()
         {
-            result = Overlay("Result", out resultPanel, 900f, 980f);
-            resultTitle = UIFactory.Text("Title", resultPanel, "DOCKED", 76, TextAnchor.MiddleCenter, UIFactory.Green);
+            RectTransform panel;
+            result = Overlay("Result", "FLIGHT REPORT", out resultContent, out panel, 900f, 1040f);
+            resultTitle = UIFactory.Text("Title", resultContent, "DOCKED", 74, TextAnchor.MiddleCenter, UIFactory.Green);
             resultTitle.fontStyle = FontStyle.Bold;
-            TL(RT(resultTitle), 0f, 40f, 900f, 100f);
-            resultRecord = UIFactory.Text("Record", resultPanel, "", 30, TextAnchor.MiddleCenter, UIFactory.Gold);
-            TL(RT(resultRecord), 0f, 140f, 900f, 44f);
+            TL(RT(resultTitle), 0f, 18f, 900f, 96f);
+
+            resultRecordFrame = UIFactory.Frame("RecordTag", resultContent, new Color(1f, 0.76f, 0.28f, 0.12f), UIFactory.Gold, Fui.TL | Fui.BR);
+            resultRecordFrame.cut = 10f;
+            resultRecordFrame.raycastTarget = false;
+            TL(RT(resultRecordFrame), 450f - 130f, 118f, 260f, 44f);
+            resultRecord = UIFactory.Text("Record", resultRecordFrame.transform, "NEW RECORD", 26, TextAnchor.MiddleCenter, UIFactory.Gold);
+            resultRecord.fontStyle = FontStyle.Bold;
+            UIFactory.Stretch(RT(resultRecord), 0f, 0f, 0f, 0f);
+
             for (int i = 0; i < 3; i++)
             {
-                resultStars[i] = UIFactory.StarImage("Star" + i, resultPanel, 124f);
-                TL(RT(resultStars[i]), 450f - 200f + i * 140f - 62f + 0f, 200f, 124f, 124f);
+                resultStars[i] = UIFactory.StarImage("Star" + i, resultContent, 118f);
+                TL(RT(resultStars[i]), 450f - 200f + i * 140f - 59f, 180f, 118f, 118f);
             }
             for (int i = 0; i < 3; i++)
             {
-                resultObjectiveMarks[i] = UIFactory.Image("Mark" + i, resultPanel, UIFactory.StarOff, UIFactory.Circle);
-                resultObjectiveMarks[i].raycastTarget = false;
-                TL(RT(resultObjectiveMarks[i]), 120f, 372f + i * 64f, 30f, 30f);
-                resultObjectiveTexts[i] = UIFactory.Text("Obj" + i, resultPanel, "", 32, TextAnchor.MiddleLeft, UIFactory.TextMain);
-                TL(RT(resultObjectiveTexts[i]), 170f, 364f + i * 64f, 640f, 46f);
+                resultObjectiveMarks[i] = UIFactory.Glyph("Mark" + i, resultContent, FuiGlyphKind.Check, UIFactory.Green);
+                TL(RT(resultObjectiveMarks[i]), 110f, 340f + i * 64f, 36f, 36f);
+                resultObjectiveTexts[i] = UIFactory.Text("Obj" + i, resultContent, "", 30, TextAnchor.MiddleLeft, UIFactory.TextMain);
+                TL(RT(resultObjectiveTexts[i]), 166f, 335f + i * 64f, 660f, 46f);
             }
-            resultStats = UIFactory.Text("Stats", resultPanel, "", 28, TextAnchor.MiddleCenter, UIFactory.TextDim);
-            TL(RT(resultStats), 0f, 580f, 900f, 44f);
+
+            string[] captions = { "FLIGHT TIME", "DOCK SPEED", "TRY" };
+            float cw = (900f - 96f - 2f * Gap) / 3f;
+            for (int i = 0; i < 3; i++)
+            {
+                Text value;
+                Cell(resultContent, captions[i], 48f + i * (cw + Gap), 548f, cw, 104f, 38, out value);
+                resultStatValues[i] = value;
+            }
 
             Text t;
-            Image img;
-            Button retry = MakeButton(resultPanel, "RETRY", 40, UIFactory.AccentDim, out t, out img);
-            RectTransform r = RT(img);
-            r.anchorMin = new Vector2(0.5f, 0f);
-            r.anchorMax = new Vector2(0.5f, 0f);
-            r.pivot = new Vector2(1f, 0f);
-            r.anchoredPosition = new Vector2(-14f, 50f);
-            r.sizeDelta = new Vector2(340f, 130f);
+            FuiFrame f;
+            Button retry = MakeButton(resultContent, "RETRY", 40, false, Fui.TL | Fui.BL, out t, out f);
+            BottomCenter(RT(f), -14f, 54f, 340f, 124f, 1f);
             retry.onClick.AddListener(() => MissionManager.Instance.Retry());
 
-            Button next = MakeButton(resultPanel, "NEXT", 40, new Color(0.2f, 0.95f, 1f, 0.42f), out nextText, out img);
-            r = RT(img);
-            r.anchorMin = new Vector2(0.5f, 0f);
-            r.anchorMax = new Vector2(0.5f, 0f);
-            r.pivot = new Vector2(0f, 0f);
-            r.anchoredPosition = new Vector2(14f, 50f);
-            r.sizeDelta = new Vector2(340f, 130f);
+            Button next = MakeButton(resultContent, "NEXT", 40, true, Fui.TR | Fui.BR, out nextText, out f);
+            BottomCenter(RT(f), 14f, 54f, 340f, 124f, 0f);
             next.onClick.AddListener(() => MissionManager.Instance.LoadNext());
         }
 
         private void BuildSelect()
         {
-            select = Overlay("MissionSelect", out selectPanel, 960f, 1500f);
+            RectTransform panel;
+            select = Overlay("MissionSelect", "MISSION SELECT", out selectContent, out panel, 960f, 1560f);
         }
 
         private void FillSelect()
         {
-            for (int i = selectPanel.childCount - 1; i >= 0; i--)
-            {
-                Destroy(selectPanel.GetChild(i).gameObject);
-            }
-            Text header = UIFactory.Text("Header", selectPanel, "MISSIONS", 52, TextAnchor.MiddleLeft, UIFactory.TextMain);
+            ClearChildren(selectContent);
+            Text header = UIFactory.Text("Header", selectContent, "MISSIONS", 48, TextAnchor.MiddleLeft, UIFactory.TextMain);
             header.fontStyle = FontStyle.Bold;
-            TL(RT(header), 48f, 36f, 500f, 70f);
-            Image total = UIFactory.StarImage("TotalStar", selectPanel, 44f);
+            TL(RT(header), 48f, 16f, 500f, 66f);
+            Image total = UIFactory.StarImage("TotalStar", selectContent, 42f);
             total.color = UIFactory.Gold;
-            TR(RT(total), 210f, 48f, 44f, 44f);
-            Text totalText = UIFactory.Text("Total", selectPanel, Progress.TotalStars() + " / " + (StageLibrary.Count * 3), 34, TextAnchor.MiddleLeft, UIFactory.Gold);
-            TR(RT(totalText), 48f, 40f, 156f, 60f);
+            TR(RT(total), 210f, 28f, 42f, 42f);
+            Text totalText = UIFactory.Text("Total", selectContent, Progress.TotalStars() + " / " + (StageLibrary.Count * 3), 32, TextAnchor.MiddleLeft, UIFactory.Gold);
+            TR(RT(totalText), 48f, 20f, 156f, 58f);
 
             MissionManager m = MissionManager.Instance;
             int rows = StageLibrary.Count + 1;
             float rowH = 128f;
-            float y = 140f;
+            float y = 104f;
             for (int i = 0; i < rows; i++)
             {
                 bool sandbox = i == StageLibrary.Count;
@@ -643,9 +829,14 @@ namespace Gravito
                 int index = i;
                 bool current = m != null && (sandbox ? m.StageIndex < 0 : m.StageIndex == i);
                 Text label;
-                Image bg;
-                Button b = MakeButton(selectPanel, "", 10, current ? new Color(0.2f, 0.95f, 1f, 0.3f) : UIFactory.AccentDim, out label, out bg);
-                TL(RT(bg), 48f, y, 960f - 96f, rowH - 14f);
+                FuiFrame bg;
+                Button b = MakeButton(selectContent, "", 10, false, i % 2 == 0 ? Fui.TL | Fui.BR : Fui.TR | Fui.BL, out label, out bg);
+                bg.Set(current ? new Color(0.3f, 0.95f, 1f, 0.16f) : ChipFill, st.isHard ? UIFactory.Warn : current ? UIFactory.Accent : UIFactory.LineDim);
+                if (current)
+                {
+                    bg.bracket = 18f;
+                }
+                TL(RT(bg), 48f, y, 960f - 96f, rowH - 16f);
                 b.onClick.AddListener(() =>
                 {
                     ShowSelect(false);
@@ -658,33 +849,31 @@ namespace Gravito
                         MissionManager.Instance.LoadStage(index);
                     }
                 });
-                Text name = UIFactory.Text("Name", bg.transform, st.code + "   " + st.title, 34, TextAnchor.MiddleLeft, st.isHard ? UIFactory.Warn : UIFactory.TextMain);
+                Text code = UIFactory.Text("Code", bg.transform, st.code, 30, TextAnchor.MiddleLeft, st.isHard ? UIFactory.Warn : UIFactory.Accent);
+                code.fontStyle = FontStyle.Bold;
+                TL(RT(code), 26f, 10f, 140f, 54f);
+                Text name = UIFactory.Text("Name", bg.transform, st.title, 32, TextAnchor.MiddleLeft, UIFactory.TextMain);
                 name.fontStyle = FontStyle.Bold;
-                TL(RT(name), 28f, 10f, 620f, 56f);
-                Text concept = UIFactory.Text("Concept", bg.transform, st.concept, 24, TextAnchor.MiddleLeft, UIFactory.TextDim);
-                TL(RT(concept), 28f, 64f, 620f, 36f);
+                TL(RT(name), 150f, 10f, 520f, 54f);
+                Text concept = UIFactory.Text("Concept", bg.transform, st.concept, 23, TextAnchor.MiddleLeft, UIFactory.TextDim);
+                TL(RT(concept), 150f, 62f, 520f, 36f);
                 if (!sandbox)
                 {
                     int stars = Progress.GetStars(st.id);
                     for (int s = 0; s < 3; s++)
                     {
-                        Image star = UIFactory.StarImage("S" + s, bg.transform, 44f);
+                        Image star = UIFactory.StarImage("S" + s, bg.transform, 42f);
                         star.color = s < stars ? UIFactory.Gold : UIFactory.StarOff;
-                        TR(RT(star), 24f + (2 - s) * 50f, 34f, 44f, 44f);
+                        TR(RT(star), 24f + (2 - s) * 48f, 34f, 42f, 42f);
                     }
                 }
                 y += rowH;
             }
 
             Text closeLabel;
-            Image closeImage;
-            Button close = MakeButton(selectPanel, "CLOSE", 36, UIFactory.AccentDim, out closeLabel, out closeImage);
-            RectTransform cr = RT(closeImage);
-            cr.anchorMin = new Vector2(0.5f, 0f);
-            cr.anchorMax = new Vector2(0.5f, 0f);
-            cr.pivot = new Vector2(0.5f, 0f);
-            cr.anchoredPosition = new Vector2(0f, 40f);
-            cr.sizeDelta = new Vector2(360f, 116f);
+            FuiFrame closeFrame;
+            Button close = MakeButton(selectContent, "CLOSE", 36, false, Fui.TL | Fui.BR, out closeLabel, out closeFrame);
+            BottomCenter(RT(closeFrame), 0f, 44f, 360f, 112f, 0.5f);
             close.onClick.AddListener(() => ShowSelect(false));
         }
 
@@ -703,18 +892,18 @@ namespace Gravito
         {
             MissionManager m = MissionManager.Instance;
             StageDefinition st = m.Stage;
-            titleText.text = st.code + "   " + st.title;
+            titleText.text = st.code + "  //  " + st.title;
             subtitleText.text = (st.isSandbox ? "LAB" : "CH." + st.chapter) + "  ·  " + st.concept;
             int best = st.isSandbox ? 0 : Progress.GetStars(st.id);
             for (int i = 0; i < 3; i++)
             {
                 bestStars[i].color = i < best ? UIFactory.Gold : UIFactory.StarOff;
                 bool has = i < st.objectives.Count;
-                chipImages[i].gameObject.SetActive(has);
+                chipFrames[i].gameObject.SetActive(has);
                 if (has)
                 {
                     chipTexts[i].text = st.objectives[i].Label;
-                    chipImages[i].color = new Color(0.1f, 0.3f, 0.4f, 0.45f);
+                    SetChip(i, false);
                 }
             }
             RebuildBottomPanel(st);
@@ -728,6 +917,13 @@ namespace Gravito
             shownHint = null;
             shownVersion = -1;
             OnStateChanged();
+        }
+
+        private void SetChip(int i, bool met)
+        {
+            chipFrames[i].Set(met ? new Color(0.35f, 1f, 0.62f, 0.12f) : ChipFill, met ? UIFactory.Green : UIFactory.LineDim);
+            chipMarks[i].Kind = met ? FuiGlyphKind.Square : FuiGlyphKind.SquareOutline;
+            chipMarks[i].color = met ? UIFactory.Green : UIFactory.LineDim;
         }
 
         private void OnStateChanged()
@@ -773,7 +969,7 @@ namespace Gravito
             for (int i = 0; i < 3 && i < m.Stage.objectives.Count; i++)
             {
                 bool met = m.LastObjectives != null && i < m.LastObjectives.Length && m.LastObjectives[i];
-                chipImages[i].color = met ? new Color(0.2f, 0.8f, 0.45f, 0.55f) : new Color(0.1f, 0.3f, 0.4f, 0.45f);
+                SetChip(i, met);
             }
             int best = m.Stage.isSandbox ? 0 : Progress.GetStars(m.Stage.id);
             for (int i = 0; i < 3; i++)
@@ -787,7 +983,7 @@ namespace Gravito
             StageDefinition st = m.Stage;
             FlightState f = m.LastResult;
             resultTitle.text = "DOCKED";
-            resultRecord.text = m.LastNewRecord ? "NEW RECORD" : "";
+            resultRecordFrame.gameObject.SetActive(m.LastNewRecord);
             for (int i = 0; i < 3; i++)
             {
                 resultStars[i].color = i < m.LastStars ? UIFactory.Gold : UIFactory.StarOff;
@@ -799,10 +995,13 @@ namespace Gravito
                     bool met = m.LastObjectives[i];
                     resultObjectiveTexts[i].text = st.objectives[i].Description;
                     resultObjectiveTexts[i].color = met ? UIFactory.TextMain : UIFactory.TextDim;
+                    resultObjectiveMarks[i].Kind = met ? FuiGlyphKind.Check : FuiGlyphKind.Cross;
                     resultObjectiveMarks[i].color = met ? UIFactory.Green : UIFactory.StarOff;
                 }
             }
-            resultStats.text = "TIME " + f.FlightTime.ToString("0.0") + "s   ·   DOCK SPEED " + f.arrivalSpeed.ToString("0.00") + "   ·   TRY " + m.Attempts;
+            resultStatValues[0].text = f.FlightTime.ToString("0.0") + "s";
+            resultStatValues[1].text = f.arrivalSpeed.ToString("0.00");
+            resultStatValues[2].text = m.Attempts.ToString("00");
             nextText.text = m.HasNextStage ? "NEXT" : (m.StageIndex < 0 ? "MISSIONS" : "SANDBOX");
         }
 
@@ -827,7 +1026,7 @@ namespace Gravito
             if (m.Attempts != shownAttempts)
             {
                 shownAttempts = m.Attempts;
-                attemptsText.text = "TRY " + m.Attempts;
+                attemptsText.text = "TRY " + m.Attempts.ToString("00");
             }
             ReportReservedArea();
         }
@@ -842,24 +1041,33 @@ namespace Gravito
             if (!Mathf.Approximately(p.angleDeg, shownAngle))
             {
                 shownAngle = p.angleDeg;
-                angleText.text = "ANGLE " + p.angleDeg.ToString("0.0") + "°";
+                angleText.text = p.angleDeg.ToString("0.0") + "°";
+                angleRuler.Marker = Mathf.Repeat(p.angleDeg, 360f) / 360f;
             }
             if (!Mathf.Approximately(m.Power, shownPower))
             {
                 shownPower = m.Power;
-                powerText.text = "POWER " + Mathf.RoundToInt(m.Power * 100f) + "%";
+                powerText.text = (m.Power * 100f).ToString("0.0") + "%";
+                powerBar.Value = m.Power;
+            }
+            if (fineMode != shownFine)
+            {
+                shownFine = fineMode;
+                fineFrame.Set(fineMode ? UIFactory.AccentFill : UIFactory.AccentDim, fineMode ? UIFactory.Accent : UIFactory.Line);
+                fineText.color = fineMode ? UIFactory.TextOnAccent : UIFactory.TextMain;
+                fineText.text = fineMode ? "FINE\nON" : "FINE";
             }
             if (windowSlider != null && p.launchTime != shownWindow)
             {
                 shownWindow = p.launchTime;
                 windowSlider.SetValueWithoutNotify((float)p.launchTime);
-                windowText.text = "WINDOW  T+" + p.launchTime.ToString("0.00") + "s";
+                windowText.text = "T+" + p.launchTime.ToString("0.00") + "s";
             }
             if (strengthSlider != null && !Mathf.Approximately(m.AnchorStrength, shownStrength))
             {
                 shownStrength = m.AnchorStrength;
                 strengthSlider.SetValueWithoutNotify(m.AnchorStrength);
-                strengthText.text = "MASS  " + m.AnchorStrength.ToString("0.0");
+                strengthText.text = m.AnchorStrength.ToString("0.0");
             }
             if (shownVersion != m.PlanVersion)
             {
@@ -869,8 +1077,10 @@ namespace Gravito
                     bool active = toolModes[i] == m.Mode;
                     Color accent = toolModes[i] == ToolMode.Push ? UIFactory.Violet :
                         toolModes[i] == ToolMode.Burn ? UIFactory.Warn : UIFactory.Accent;
-                    toolImages[i].color = active ? new Color(accent.r, accent.g, accent.b, 0.85f) : UIFactory.AccentDim;
-                    toolTexts[i].color = active ? new Color(0.02f, 0.06f, 0.1f, 1f) : UIFactory.TextMain;
+                    toolFrames[i].Set(active ? new Color(accent.r, accent.g, accent.b, 0.82f) : UIFactory.AccentDim,
+                                      active ? accent : UIFactory.Line);
+                    toolFrames[i].bracket = active ? 12f : 0f;
+                    toolTexts[i].color = active ? UIFactory.TextOnAccent : UIFactory.TextMain;
                     if (toolModes[i] == ToolMode.Anchor && !m.Stage.isSandbox)
                     {
                         toolTexts[i].text = "ANCHOR " + m.AnchorsRemaining;
@@ -894,10 +1104,10 @@ namespace Gravito
             {
                 shownFlightTenths = tenths;
                 shownBeacons = beacons;
-                string text = "T " + (tenths / 10f).ToString("0.0") + "s    V " + f.velocity.magnitude.ToString("0.00");
+                string text = "T " + (tenths / 10f).ToString("0.0") + "s     V " + f.velocity.magnitude.ToString("0.00");
                 if (m.Stage.beacons.Count > 0)
                 {
-                    text += "    BEACON " + beacons + "/" + m.Stage.beacons.Count;
+                    text += "     BCN " + beacons + "/" + m.Stage.beacons.Count;
                 }
                 flightText.text = text;
             }
@@ -924,7 +1134,7 @@ namespace Gravito
             if (text != shownHint)
             {
                 shownHint = text;
-                hintText.text = text;
+                hintText.text = text.Length > 0 ? ">  " + text : "";
                 hintText.color = color;
             }
         }
