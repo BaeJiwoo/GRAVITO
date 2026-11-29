@@ -48,7 +48,11 @@ namespace Gravito
         }
     }
 
+    // Every custom Graphic needs its own CanvasRenderer: uGUI's Image/Text declare it themselves, the base
+    // Graphic does not, and in the editor Graphic.canvasRenderer cannot add a missing one (GetComponent
+    // returns a "fake null"), so the raycaster throws MissingComponentException and nothing is drawn.
     /// <summary>Chamfered panel: fill, mitred outline, optional corner brackets, edge ticks and a top accent notch.</summary>
+    [RequireComponent(typeof(CanvasRenderer))]
     public class FuiFrame : MaskableGraphic
     {
         [SerializeField] private Color fillColor = new Color(0.01f, 0.05f, 0.08f, 0.78f);
@@ -172,6 +176,7 @@ namespace Gravito
     }
 
     /// <summary>Segmented bar (slanted segments), e.g. launch power.</summary>
+    [RequireComponent(typeof(CanvasRenderer))]
     public class FuiBar : MaskableGraphic
     {
         public int segments = 20;
@@ -212,6 +217,7 @@ namespace Gravito
     }
 
     /// <summary>Ruler: baseline with minor/major ticks and an optional marker (0..1, negative = none).</summary>
+    [RequireComponent(typeof(CanvasRenderer))]
     public class FuiRuler : MaskableGraphic
     {
         public int divisions = 20;
@@ -264,6 +270,7 @@ namespace Gravito
     public enum FuiGlyphKind { Diamond, ChevronLeft, ChevronRight, Plus, Minus, Menu, Check, Cross, Square, SquareOutline, Dot }
 
     /// <summary>Small drawn icons inside the rect's centred square.</summary>
+    [RequireComponent(typeof(CanvasRenderer))]
     public class FuiGlyph : MaskableGraphic
     {
         [SerializeField] private FuiGlyphKind kind = FuiGlyphKind.Diamond;

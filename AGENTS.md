@@ -24,6 +24,8 @@
 7. 매 프레임 GC 할당 금지(UI 문자열은 값이 바뀔 때만).
 8. HUD는 FUI 스타일이다. 패널·버튼·아이콘은 스프라이트 대신 `FuiShapes.cs`(FuiFrame, FuiGlyph, FuiBar, FuiRuler)로 그린다.
    필드 값을 바꾼 뒤에는 `Set(...)`이나 `SetVerticesDirty()`로 메시를 다시 만들게 한다. 새 Unity UI API를 쓰면 `Tools/stubcheck/UnityStubs.cs`에 스텁을 더한다.
+   새 `Graphic` 하위 클래스에는 반드시 `[RequireComponent(typeof(CanvasRenderer))]`를 붙인다(기본 Graphic은 요구하지 않고,
+   에디터에서는 빠진 CanvasRenderer를 자동으로 붙이지 못해 GraphicRaycaster가 매 프레임 예외를 낸다 — stubcheck로는 못 잡는다).
 
 ## 폴더
 
