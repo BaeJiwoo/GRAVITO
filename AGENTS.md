@@ -12,13 +12,18 @@
 3. **물리는 시각화·오디오를 참조하지 않는다.** 시각화와 오디오(`MissionAudio`)는 MissionManager의 상태와 이벤트만 읽는다.
    시각 상태는 `SpaceView`(보간된 시간·위치)에서 읽고, 표면 높이는 `GravityFieldSurface.SampleHeight / ToSurface`(z = −height) 하나로 통일.
 4. **스테이지를 바꾸면 반드시 검증한다**: `Tools/simtest/run.sh verify` —
-   학습 스테이지는 그 장의 도구 없이 풀리면 안 되고, 모든 기준 해답(`ReferenceSolutions.cs`)이 도킹해야 한다.
-   성공률은 `run.sh search <id> 20000 1`로 다시 재고 `GAME_DESIGN.md` 표를 갱신한다.
+   학습 스테이지는 그 장의 도구 없이 풀리면 안 되고, 모든 기준 해답(`ReferenceSolutions.cs`)이 도킹해야 하며,
+   기획 규칙 검사(`run.sh rules`)가 통과해야 한다: 정답 폭(1a 조작 단위 × 2, 학습 스테이지 1b 좁은 입력 ≤ 2),
+   예상 경로 ≥ ★3 해 비행 + 0.5초, 의도 사건(`StageDefinition.intents`), 별 조건 해의 폭, 하드에 시도 횟수 조건 금지.
+   규칙의 근거는 `GAME_DESIGN.md`의 기획 규칙 절과 Docs 「GRAVITO 스테이지 기획 규칙」.
+   힌트·브리핑 문장은 의도 사건으로 확인된 내용만 쓴다. 성공률은 `run.sh search <id> 20000 1`로 다시 재고 `GAME_DESIGN.md` 표를 갱신한다.
 5. 수동 Inspector 설정 없이 실행 가능해야 한다. 씬은 `GravitoBootstrap`(버전 상수 `Version`)이 생성하며,
    씬 구조를 바꾸면 `Version`을 올린다. 생성 씬은 git에 넣지 않는다.
 6. 외부 유료 에셋 금지(원래 요구사항). 비주얼은 전부 절차적 Mesh/Shader이고, 셰이더는 `Resources/Shaders`, 소리는 `Resources/Audio`에 둔다.
    새 에셋을 넣으면 출처를 ROADMAP에 적는다.
 7. 매 프레임 GC 할당 금지(UI 문자열은 값이 바뀔 때만).
+8. HUD는 FUI 스타일이다. 패널·버튼·아이콘은 스프라이트 대신 `FuiShapes.cs`(FuiFrame, FuiGlyph, FuiBar, FuiRuler)로 그린다.
+   필드 값을 바꾼 뒤에는 `Set(...)`이나 `SetVerticesDirty()`로 메시를 다시 만들게 한다. 새 Unity UI API를 쓰면 `Tools/stubcheck/UnityStubs.cs`에 스텁을 더한다.
 
 ## 폴더
 
@@ -30,13 +35,13 @@ Assets/GRAVITO/
   Scripts/Input      MissionInput
   Scripts/Visual     SpaceView, SpaceVisuals, TrajectoryPreview, GravityFieldSurface/Renderer, BloomEffect,
                      BackgroundRenderer, VisualLibrary, VisualSettings, DebugTools
-  Scripts/UI         MissionHUD, UIFactory, SafeAreaFitter
+  Scripts/UI         MissionHUD, FuiShapes, UIFactory, SafeAreaFitter
   Scripts/Audio      MissionAudio (씬 로드 후 MissionManager에 스스로 부착)
   Scripts/CameraRig  CameraRig (스테이지 내용 범위 프레이밍, 화면 → Z=0 평면 Raycast)
   Resources/Shaders  커스텀 Unlit 셰이더 (Built-in RP)
   Resources/Audio    배경음악·효과음 wav
   Editor             GravitoBootstrap, DevHarness/ (별도 asmdef — 게임 코드가 깨져도 로그를 남김)
-Tools/simtest        헤드리스 테스트·스테이지 검증·탐색 (run.sh tests | verify | search | path)
+Tools/simtest        헤드리스 테스트·스테이지 검증·기획 규칙 검사·탐색 (run.sh tests | verify | rules | search | path)
 Tools/stubcheck      Unity API 스텁 타입 검사 (새 Unity API를 쓰면 UnityStubs.cs에 추가)
 Tools/bench          격자 변형 마이크로 벤치
 Recordings/          Unity Recorder 출력 (git 제외)

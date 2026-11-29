@@ -2,9 +2,10 @@
 
 탐사선을 발사해 행성과 별의 중력으로 경로를 휘게 만들어 정거장에 도킹시키는 Unity 모바일 물리 퍼즐.
 각 챕터의 첫 스테이지가 물리 개념 하나(관성 → 중력 → 궤도 → 스윙바이 → 오베르트 효과)를 가르치고,
-챕터 5에서 조합된 하드 스테이지로 끝난다. 화면은 원근 카메라로 내려다본 **휘어진 시공간 격자** 위에서 진행된다.
+챕터 5에서 조합된 하드 스테이지로 끝난다. 화면은 원근 카메라로 내려다본 **휘어진 시공간 격자** 위에서 진행되고,
+HUD는 패널·버튼·아이콘을 모두 코드로 그린 FUI 스타일이다.
 
-설계 의도와 스테이지별 수치는 `GAME_DESIGN.md`, 진행 상황과 미검증 항목은 `ROADMAP.md`, 작업 규칙은 `AGENTS.md`.
+설계 의도·기획 규칙·스테이지별 수치는 `GAME_DESIGN.md`, 진행 상황과 미검증 항목은 `ROADMAP.md`, 작업 규칙은 `AGENTS.md`.
 
 ## 요구 환경
 
@@ -26,8 +27,8 @@
 | 동작 | 방법 |
 |---|---|
 | 조준 | 화면을 눌러 끌기 — 발사대에서 가리키는 방향, 멀수록 세게 (점선 원 = 최대 세기) |
-| 미세 조정 | `<` `>` 각도 0.5°, `-` `+` 세기 1% (PC: 방향키, Shift = 더 미세) |
-| WINDOW | (4장 이후) 발사 시점 슬라이더 — 공전 중인 행성 위치를 고른다 (PC: `,` `.`) |
+| 미세 조정 | `<` `>` 각도 0.5°, `-` `+` 세기 1%. **FINE**을 켜면 0.1° / 0.2% (PC: 방향키, Shift = FINE과 같은 단위) |
+| WINDOW | (4장 이후) 발사 시점 슬라이더와 `<` `>` 0.1초(FINE 0.02초) — 공전 중인 천체 위치를 고른다 (PC: `,` `.`, Shift) |
 | ANCHOR | (2장) 빈 곳을 눌러 질량을 놓고 끌어 옮긴다 |
 | BURN | (3장) 예상 경로 위를 눌러 분사 노드를 놓고, 노드를 경로를 따라 끌어 분사 시점을 바꾼다 |
 | LAUNCH / RESET / REMOVE | 발사 / 조준·도구 초기화 / 선택한 앵커 또는 분사 노드 제거 |
@@ -42,13 +43,15 @@
 | 스테이지 | 개념 | 도구 | 예상 경로 |
 |---|---|---|---|
 | 1-1 FIRST LIGHT | 관성 | 발사 | 12s |
-| 2-1 GRAVITY ANCHOR | 중력(역제곱) | 앵커 1 | 12s |
+| 2-1 GRAVITY ANCHOR | 중력(역제곱) | 앵커 1 | 13s |
 | 3-1 FIRST ORBIT | 궤도와 탈출 | 분사 +1.1 | 14s |
-| 4-1 SLINGSHOT | 스윙바이 | WINDOW | 6s |
-| 5-1 DEEP BURN | 오베르트 효과 | 분사 +0.35 | 8s |
-| 5-H1 GRAND TOUR (하드) | 스윙바이 + 오베르트 | WINDOW, 분사 +0.7 | 3s |
-| 5-H2 BINARY (하드) | 쌍성 + 웜홀, 도킹 ≤ 1.6 | WINDOW, 앵커 1 | 2.5s |
+| 4-1 SLINGSHOT | 스윙바이 | WINDOW | 8s |
+| 5-1 DEEP BURN | 오베르트 효과 | 분사 +0.35 | 14.5s (비행 제한 14s) |
+| 5-H1 GRAND TOUR (하드) | 스윙바이 + 분사 | WINDOW, 분사 +0.7 | 4.5s |
+| 5-H2 BINARY (하드) | 쌍성 + 웜홀, 도킹 ≤ 1.6 | WINDOW, 앵커 1 | 12.5s (비행 제한 12s) |
 | LAB SANDBOX | 자유 실험 | PULL/PUSH 질량 8개, 세기 | 15s |
+
+예상 경로는 모든 스테이지에서 ★3 정답 비행과 그 결과까지 보인다(기획 규칙 2).
 
 ## 구조
 
@@ -59,7 +62,7 @@ Scripts/Core   MissionManager(상태·도구·비행), Progress, GravitoSceneBui
 Scripts/Input  MissionInput (조준·앵커·분사 노드, 화면 → Z=0 평면 Raycast)
 Scripts/Visual SpaceView(보간된 시각 상태), SpaceVisuals(천체·비콘·정거장·웜홀·발사대·탐사선),
                TrajectoryPreview, GravityFieldSurface/Renderer(휘는 격자), Bloom, Background
-Scripts/UI     MissionHUD, UIFactory, SafeAreaFitter
+Scripts/UI     MissionHUD(FUI HUD), FuiShapes(코드로 그리는 패널·아이콘·눈금), UIFactory, SafeAreaFitter
 Scripts/Audio  MissionAudio (배경음악·효과음 — 씬 로드 후 MissionManager에 스스로 붙어 미션 이벤트만 듣는다)
 Editor         GravitoBootstrap(씬 생성), DevHarness(검증용 원격 명령·로그, 별도 어셈블리)
 ```
@@ -71,7 +74,8 @@ Editor         GravitoBootstrap(씬 생성), DevHarness(검증용 원격 명령�
 | 도구 | 용도 |
 |---|---|
 | `Tools/simtest/run.sh tests` | 시뮬레이터 단위 테스트 16개 (궤도 유지, 에너지 보존, 스윙바이 가감속, 결정론, 분사, 웜홀, 도킹) |
-| `Tools/simtest/run.sh verify` | 전 스테이지: 학습 스테이지가 그 장의 도구 없이 풀리지 않는지, 기준 해답이 도킹하는지(별 수 포함) |
+| `Tools/simtest/run.sh verify` | 전 스테이지: 학습 스테이지가 그 장의 도구 없이 풀리지 않는지, 기준 해답이 도킹하는지(별 수 포함), 기획 규칙 검사 |
+| `Tools/simtest/run.sh rules [id\|all] [n]` | 기획 규칙만 검사: 정답 폭(1a 조작 단위, 1b 좁은 입력 수), 예상 경로 ≥ 정답 비행 + 0.5초, 의도 사건, 별 조건 해의 폭 |
 | `Tools/simtest/run.sh search <id> [n] [seed]` | 모든 조작값 무작위 탐색 → 성공률과 정답 목록 (기본 20000개, seed 1) |
 | `Tools/stubcheck/check.sh` | Unity API 스텁으로 전체 C# 타입 검사 |
 | `Editor/DevHarness` | `Temp/gravito_cmd.txt`(refresh/play/stop/shot/tick/bootstrap…)로 에디터 원격 조작, 컴파일·콘솔 로그를 `Logs/gravito_*.log`로 기록. 끄려면 `Temp/gravito_harness_off` 생성 |
