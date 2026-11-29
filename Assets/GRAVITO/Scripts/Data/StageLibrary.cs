@@ -171,7 +171,8 @@ namespace Gravito
                 hint = "ANCHOR를 놓고 끌어 보세요. 경로에 가까울수록 크게 휩니다",
                 launch = new LaunchDef { position = new Vector2(0f, -6.6f), minSpeed = 0.6f, maxSpeed = 4f, defaultAngleDeg = 90f, defaultPower = 0.45f },
                 station = new StationDef { motion = BodyMotion.At(0f, 6.4f), radius = 0.6f },
-                previewSeconds = 12f,
+                // Rule 2: the widest 3-star route flies 11.7 s, so the preview shows 13 s.
+                previewSeconds = 13f,
                 maxFlightTime = 30f,
                 anchors = 1,
                 anchorMu = 7f
@@ -235,8 +236,9 @@ namespace Gravito
                 lesson = "발사 힘만으로는 별의 중력을 벗어날 수 없습니다.\n움직이는 행성의 '뒤'를 스쳐 지나가면, 행성이 탐사선을 끌고 가며 속도를 얹어 줍니다.",
                 hint = "WINDOW로 발사 시점(행성 위치)을 고르고, 행성 뒤를 지나가게 쏘세요",
                 launch = new LaunchDef { position = new Vector2(0f, -4.6f), minSpeed = 2f, maxSpeed = 5.6f, defaultAngleDeg = 90f, defaultPower = 0.5f, aimRadius = 2.6f },
-                station = new StationDef { motion = BodyMotion.At(2.8f, 6.6f), radius = 0.6f },
-                previewSeconds = 6f,
+                // Rule 1b: a larger station and beacon leave at most one narrow input (WINDOW ~0.14 s).
+                station = new StationDef { motion = BodyMotion.At(2.8f, 6.6f), radius = 0.8f },
+                previewSeconds = 8f,
                 maxFlightTime = 30f,
                 timingWindow = true,
                 windowMax = 6.57f
@@ -244,10 +246,12 @@ namespace Gravito
             d.bodies.Add(new BodyDef { name = "Sol", kind = BodyKind.Star, mu = 36f, radius = 0.9f, motion = BodyMotion.At(0f, -3f) });
             // Circular orbit speed sqrt(36 / 3.4) = 3.25 -> period 6.57 s.
             d.bodies.Add(new BodyDef { name = "Ares", kind = BodyKind.Planet, mu = 7f, radius = 0.45f, motion = BodyMotion.OrbitBody(0, 3.4f, 6.57f, 0f) });
-            d.beacons.Add(Beacon(3.75f, 2.4f));
+            d.beacons.Add(new BeaconDef { position = new Vector2(3.75f, 2.4f), radius = 0.42f });
             d.objectives.Add(Objective.Dock());
             d.objectives.Add(Objective.AllBeacons());
             d.objectives.Add(Objective.MaxAttempts(3));
+            // Swing-by: 98 % of random docks pass within 2.5 of the planet.
+            d.intents.Add(IntentEvent.PassNear("Ares", 2.5f));
             return d;
         }
 
@@ -268,37 +272,45 @@ namespace Gravito
                 lesson = "같은 분사라도 빠르게 움직일 때 — 별에 가장 가까이 붙었을 때 — 하면 훨씬 큰 에너지를 얻습니다.\n멀리서 분사하면 같은 연료로도 높이 올라가지 못합니다.",
                 hint = "별을 스쳐 가는 경로를 만들고, BURN 노드를 여러 위치에 놓아 비교해 보세요",
                 launch = new LaunchDef { position = new Vector2(-1f, 1.5f), minSpeed = 0.2f, maxSpeed = 1.6f, defaultAngleDeg = 30f, defaultPower = 0.5f, aimRadius = 2.2f },
-                station = new StationDef { motion = BodyMotion.At(-1.8f, 7f), radius = 0.6f },
-                previewSeconds = 8f,
-                maxFlightTime = 30f,
+                station = new StationDef { motion = BodyMotion.At(-1.8f, 7f), radius = 0.8f },
+                // Rule 2: flights end at 14 s and the preview shows 14.5 s, so every result is visible.
+                // (Without the cap, routes that circle the star twice and burn late were the widest
+                // solutions — they hide the result and skip the Oberth burn.)
+                previewSeconds = 14.5f,
+                maxFlightTime = 14f,
                 burns = 1,
                 burnDeltaV = 0.35f
             };
             d.bodies.Add(new BodyDef { name = "Helios", kind = BodyKind.Star, mu = 30f, radius = 0.7f, motion = BodyMotion.At(0f, -5f) });
-            d.beacons.Add(Beacon(-3.45f, 0.5f));
+            d.beacons.Add(new BeaconDef { position = new Vector2(-3.45f, 0.5f), radius = 0.4f });
             d.objectives.Add(Objective.Dock());
             d.objectives.Add(Objective.AllBeacons());
             d.objectives.Add(Objective.MaxAttempts(3));
+            // The Oberth burn: 95 % of random docks burn within 3.6 of the star (the pad is 6.6 away).
+            d.intents.Add(IntentEvent.BurnNear("Helios", 3.6f));
             return d;
         }
 
         private static StageDefinition Stage5_H1()
         {
-            // Swing-by alone cannot reach the station and neither can the burn alone: the probe must
-            // pass behind the orbiting planet AND burn while still deep in the star's well.
+            // Swing-by alone cannot reach the station and neither can the burn alone: the probe passes
+            // just behind the orbiting planet to escape the star, then burns to correct its course.
+            // (Measured on the solutions: the burn happens 4-6 from the star, so it is a course
+            // correction, not an Oberth burn.)
             StageDefinition d = new StageDefinition
             {
                 id = "5-H1",
                 chapter = 5,
                 code = "5-H1",
                 title = "GRAND TOUR",
-                concept = "종합: 스윙바이 + 오베르트",
-                lesson = "행성 하나의 도움도, 분사 한 번도 혼자서는 부족합니다. 둘을 합치세요.\n하얀 구멍은 다가오는 것을 밀어냅니다. 예상 경로는 3초만 보입니다.",
-                hint = "WINDOW로 행성을 맞추고, 별 근처에서 BURN",
+                concept = "종합: 스윙바이 + 분사",
+                lesson = "행성 하나의 도움도, 분사 한 번도 혼자서는 부족합니다. 둘을 합치세요.\n움직이는 행성 바로 뒤를 스치면 별을 벗어날 속도를 얻고, 분사로 정거장 쪽을 맞춥니다. 하얀 구멍은 다가오는 것을 밀어냅니다.",
+                hint = "WINDOW로 Ares 바로 뒤를 스치게 하고, BURN으로 정거장 쪽을 맞추세요",
                 isHard = true,
                 launch = new LaunchDef { position = new Vector2(0.4f, -4.6f), minSpeed = 2f, maxSpeed = 4.5f, defaultAngleDeg = 90f, defaultPower = 0.5f, aimRadius = 2.6f },
                 station = new StationDef { motion = BodyMotion.At(-3.2f, 6.8f), radius = 0.55f },
-                previewSeconds = 3f,
+                // Rule 2: the whole route (about 3.3 s) and the dock are visible.
+                previewSeconds = 4.5f,
                 maxFlightTime = 30f,
                 burns = 1,
                 burnDeltaV = 0.7f,
@@ -306,20 +318,27 @@ namespace Gravito
                 windowMax = 6.17f
             };
             d.bodies.Add(new BodyDef { name = "Sol", kind = BodyKind.Star, mu = 34f, radius = 0.8f, motion = BodyMotion.At(0.4f, -3f) });
-            // Circular speed sqrt(34 / 3.2) = 3.26 -> period 6.17 s.
+            // Circular speed sqrt(34 / 3.2) = 3.26 -> period 6.17 s. (A heavier Ares widens the WINDOW a
+            // little, 0.052 -> 0.06 s, but lets 0.02-0.03 % of plain launches dock without the burn.)
             d.bodies.Add(new BodyDef { name = "Ares", kind = BodyKind.Planet, mu = 6f, radius = 0.42f, motion = BodyMotion.OrbitBody(0, 3.2f, 6.17f, 0f) });
             d.bodies.Add(new BodyDef { name = "Void", kind = BodyKind.WhiteHole, mu = -5f, radius = 0.35f, motion = BodyMotion.At(-1.4f, 3.4f) });
-            d.beacons.Add(Beacon(-0.45f, 3.65f));
+            // Beacon radius 0.4: the beacon route keeps the full 0.052 s WINDOW of the docking route.
+            d.beacons.Add(new BeaconDef { position = new Vector2(-0.45f, 3.65f), radius = 0.4f });
             d.objectives.Add(Objective.Dock());
             d.objectives.Add(Objective.AllBeacons());
-            d.objectives.Add(Objective.MaxAttempts(5));
+            // Rule 5: a skill star, not "within N tries".
+            d.objectives.Add(Objective.MaxFlightTime(3.6f));
+            d.intents.Add(IntentEvent.PassNear("Ares", 1.6f));
             return d;
         }
 
         private static StageDefinition Stage5_H2()
         {
-            // An asteroid belt seals the upper half: the only way up is the wormhole. The binary stars sit
-            // between the pad and the lower mouth and their phase (WINDOW) decides the bend.
+            // An asteroid belt seals the upper half: the only way up is the wormhole. The binary sits right
+            // above the pad, between it and the lower mouth. A gentle sideways launch swings wide around the
+            // pair (never closer than ~2.5 to either star, design rule 3) and rises slowly into the mouth;
+            // the binary's phase (WINDOW) decides how much it bends. The probe keeps that slow speed through
+            // the wormhole and docks below 1.6. Flights end at 12 s and the preview shows 12.5 s.
             StageDefinition d = new StageDefinition
             {
                 id = "5-H2",
@@ -327,31 +346,32 @@ namespace Gravito
                 code = "5-H2",
                 title = "BINARY",
                 concept = "종합: 쌍성 + 웜홀",
-                lesson = "서로를 도는 두 별 사이로 길을 찾아야 합니다. 소행성대 너머로는 웜홀만 통합니다 — 들어간 속도 그대로 반대편 입구로 나옵니다.\n정거장에는 천천히 도착해야 합니다.",
-                hint = "WINDOW로 쌍성 위치를 고르고, 웜홀로 들어가는 길을 만드세요",
+                lesson = "서로를 도는 두 별이 발사대 위를 막고 있습니다. 소행성대 너머로는 웜홀만 통합니다 — 들어간 속도 그대로 반대편 입구로 나옵니다.\n정거장에는 천천히(1.6 이하) 도착해야 합니다.",
+                hint = "약하게 옆으로 쏘면 쌍성 중력이 경로를 위로 휩니다. WINDOW로 쌍성 위치를 바꿔 웜홀을 맞추세요",
                 isHard = true,
-                launch = new LaunchDef { position = new Vector2(3.4f, -6.6f), minSpeed = 1f, maxSpeed = 4.2f, defaultAngleDeg = 120f, defaultPower = 0.5f, aimRadius = 2.6f },
-                station = new StationDef { motion = BodyMotion.At(-3.2f, 6.7f), radius = 0.6f, maxDockSpeed = 1.6f },
-                previewSeconds = 2.5f,
-                maxFlightTime = 30f,
+                launch = new LaunchDef { position = new Vector2(0f, -6.9f), minSpeed = 0.8f, maxSpeed = 3.6f, defaultAngleDeg = 90f, defaultPower = 0.5f, aimRadius = 2.6f },
+                station = new StationDef { motion = BodyMotion.At(-1.6f, 6f), radius = 0.7f, maxDockSpeed = 1.6f },
+                previewSeconds = 12.5f,
+                maxFlightTime = 12f,
                 anchors = 1,
                 anchorMu = 5f,
                 timingWindow = true,
-                windowMax = 7f
+                windowMax = 9f
             };
-            d.bodies.Add(new BodyDef { name = "Castor", kind = BodyKind.Star, mu = 14f, radius = 0.5f, motion = BodyMotion.Orbit(new Vector2(-0.3f, -2.3f), 1f, 7f, 0f) });
-            d.bodies.Add(new BodyDef { name = "Pollux", kind = BodyKind.Star, mu = 14f, radius = 0.5f, motion = BodyMotion.Orbit(new Vector2(-0.3f, -2.3f), 1f, 7f, 180f) });
-            // Belt across y ~ 3.4, extended beyond the view so it cannot be flown around.
+            d.bodies.Add(new BodyDef { name = "Castor", kind = BodyKind.Star, mu = 6f, radius = 0.42f, motion = BodyMotion.Orbit(new Vector2(0f, -3.2f), 0.6f, 9f, 0f) });
+            d.bodies.Add(new BodyDef { name = "Pollux", kind = BodyKind.Star, mu = 6f, radius = 0.42f, motion = BodyMotion.Orbit(new Vector2(0f, -3.2f), 0.6f, 9f, 180f) });
+            // Belt across y = 2.6, extended beyond the view so it cannot be flown around (gaps < probe).
             for (float x = -7.6f; x <= 7.7f; x += 0.78f)
             {
                 float h = Hash((int)(x * 100f) + 911);
-                d.bodies.Add(Rock(x, 3.4f + (h - 0.5f) * 0.35f, 0.36f + 0.1f * h));
+                d.bodies.Add(Rock(x, 2.6f + (h - 0.5f) * 0.12f, 0.36f + 0.06f * h));
             }
-            d.wormholes.Add(new WormholeDef { a = new Vector2(-3.2f, 0.6f), b = new Vector2(3f, 5.4f), radius = 0.5f });
-            d.beacons.Add(Beacon(0.4f, 7.55f));
+            d.wormholes.Add(new WormholeDef { a = new Vector2(-0.48f, 1.3f), b = new Vector2(3.2f, 5f), radius = 0.6f });
+            d.beacons.Add(new BeaconDef { position = new Vector2(1f, 5.6f), radius = 0.3f });
             d.objectives.Add(Objective.Dock());
             d.objectives.Add(Objective.AllBeacons());
             d.objectives.Add(Objective.NoAnchor());
+            d.intents.Add(IntentEvent.UseWormhole());
             return d;
         }
 

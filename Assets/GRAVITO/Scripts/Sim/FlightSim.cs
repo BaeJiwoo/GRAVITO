@@ -126,8 +126,20 @@ namespace Gravito.Sim
                     {
                         continue;
                     }
-                    // Keep the offset and velocity: the probe leaves the twin mouth on the same line.
-                    s.position = new Vector2(to.x + (p.x - from.x), to.y + (p.y - from.y));
+                    // Keep the velocity and the sideways offset, and come out on the far rim of the twin
+                    // mouth, already moving away from it. (Keeping the full offset put the probe back
+                    // inside the twin mouth: a slow probe was still in it when the cooldown ran out and
+                    // bounced back and forth between the two mouths.)
+                    float ox = p.x - from.x;
+                    float oy = p.y - from.y;
+                    float speed = (float)Math.Sqrt(s.velocity.x * s.velocity.x + s.velocity.y * s.velocity.y);
+                    float dx = speed > 1e-5f ? s.velocity.x / speed : 0f;
+                    float dy = speed > 1e-5f ? s.velocity.y / speed : 0f;
+                    float along = ox * dx + oy * dy;
+                    float lx = ox - dx * along;
+                    float ly = oy - dy * along;
+                    float rim = (float)Math.Sqrt(Math.Max(0f, wh.radius * wh.radius - (lx * lx + ly * ly))) + 0.01f;
+                    s.position = new Vector2(to.x + lx + dx * rim, to.y + ly + dy * rim);
                     s.wormholeCooldown = 0.5f;
                     s.wormholeJumps++;
                     s.acceleration = w.Acceleration(s.position);
