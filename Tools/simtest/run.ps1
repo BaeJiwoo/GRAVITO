@@ -27,6 +27,7 @@ $sources = @(
     Get-ChildItem -Path (Join-Path $root 'Assets/GRAVITO/Scripts/Sim/*.cs')
     Get-ChildItem -Path (Join-Path $root 'Assets/GRAVITO/Scripts/Data/*.cs')
     Get-Item -LiteralPath (Join-Path $root 'Assets/GRAVITO/Scripts/Core/CampaignSave.cs')
+    Get-Item -LiteralPath (Join-Path $root 'Assets/GRAVITO/Scripts/Core/FlightReplay.cs')
 ) | ForEach-Object { $_.FullName }
 
 & $mono $compiler '-nologo' '-optimize+' '-langversion:7.2' '-r:System.Runtime.Serialization' "-out:$output" $sources
