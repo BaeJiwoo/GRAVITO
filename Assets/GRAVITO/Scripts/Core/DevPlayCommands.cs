@@ -119,6 +119,11 @@ namespace Gravito
                     case "burn": m.SetBurnTime(float.Parse(a[1], ci)); break;
                     case "clearburn": m.ClearBurn(); break;
                     case "reset": m.ResetPlan(); break;
+                    case "hint":
+                        m.RevealHint();
+                        Log("HINT stage=" + m.Stage.id + " tier=" + m.HintTier + " regions=" + m.HintRegions.Count
+                            + " answerSamples=" + m.AnswerGhostSamples.Count);
+                        break;
                     case "mode":
                         switch (a[1])
                         {

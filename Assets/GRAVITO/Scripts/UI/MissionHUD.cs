@@ -528,6 +528,7 @@ namespace Gravito
                 removeButton = MakeButton(aimGroup, "REMOVE", 30, false, Fui.TR | Fui.BR, out t, out f);
                 TL(RT(f), Pad + inner - side, y, side, RowHeight);
                 removeButton.onClick.AddListener(() => MissionManager.Instance.RemoveSelected());
+                BuildHintAction(st, reset, y, inner);
                 y += RowHeight + Pad + 6f;
             }
 
@@ -1005,7 +1006,7 @@ namespace Gravito
         {
             StageDefinition st = m.Stage;
             FlightState f = m.LastResult;
-            resultTitle.text = "DOCKED";
+            resultTitle.text = m.HintTier >= 3 ? "DOCKED  ·  HINT 3  /  ★★ MAX" : "DOCKED";
             resultRecordFrame.gameObject.SetActive(m.LastNewRecord);
             for (int i = 0; i < 3; i++)
             {
@@ -1046,6 +1047,7 @@ namespace Gravito
                 RefreshAim(m);
             }
             RefreshHint(m);
+            RefreshHintAction(m);
             if (m.Attempts != shownAttempts)
             {
                 shownAttempts = m.Attempts;
@@ -1168,6 +1170,10 @@ namespace Gravito
 
         private string AimHint(MissionManager m)
         {
+            if (m.HintTier > 0)
+            {
+                return m.HintMessage;
+            }
             switch (m.Mode)
             {
                 case ToolMode.Anchor:

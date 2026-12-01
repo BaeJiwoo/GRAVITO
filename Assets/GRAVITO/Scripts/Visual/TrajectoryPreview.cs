@@ -109,6 +109,7 @@ namespace Gravito
             }
             bool visible = VisualSettings.Enabled;
             bool aiming = m.State == MissionState.Aiming;
+            DrawGuidance(m, visible && aiming);
 
             DrawGhost(m, visible && m.State != MissionState.Briefing);
 

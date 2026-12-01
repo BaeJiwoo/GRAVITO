@@ -219,6 +219,7 @@ namespace Gravito
             AnchorStrength = stage.anchorMu;
             FlightPath.Clear();
             Attempts = 0;
+            ResetHints();
             HasResult = false;
             LastStars = 0;
             LastObjectives = new bool[stage.objectives.Count];
@@ -503,6 +504,11 @@ namespace Gravito
             {
                 return;
             }
+            if (HintTier >= 3)
+            {
+                ResetHints();
+                FlightPath.Clear();
+            }
             Anchors.Clear();
             SelectedAnchor = -1;
             RebuildWorld();
@@ -607,6 +613,7 @@ namespace Gravito
             if (flight.status == FlightStatus.Docked)
             {
                 LastStars = MissionRules.CountStars(Stage, flight, Attempts, Anchors.Count, LastObjectives);
+                LastStars = HintGuide.AwardStars(LastStars, HintTier);
                 if (!Stage.isSandbox)
                 {
                     LastNewRecord = Progress.RecordStars(Stage.id, LastStars);
@@ -619,6 +626,7 @@ namespace Gravito
                 {
                     LastObjectives[i] = false;
                 }
+                HintFailures++;
                 failureTimer = failurePause;
             }
             SetState(MissionState.Result);
