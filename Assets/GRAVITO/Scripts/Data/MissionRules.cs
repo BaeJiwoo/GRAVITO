@@ -53,20 +53,32 @@ namespace Gravito
 
         public static string FailureText(FlightState s, StageDefinition stage)
         {
+            string reason;
             switch (s.status)
             {
                 case FlightStatus.Crashed:
-                    string what = s.hitIndex >= 0 && s.hitIndex < stage.bodies.Count ? KindName(stage.bodies[s.hitIndex].kind) : "ANCHOR";
-                    return "CRASHED INTO " + what;
+                    string body = s.hitBodyName;
+                    if (string.IsNullOrEmpty(body))
+                        body = s.hitIndex >= 0 && s.hitIndex < stage.bodies.Count ? KindName(stage.bodies[s.hitIndex].kind) : "ANCHOR";
+                    reason = "IMPACT  " + body + "  /  T+" + s.FlightTime.ToString("0.00") + "s";
+                    break;
                 case FlightStatus.TooFast:
-                    return "TOO FAST TO DOCK  " + s.arrivalSpeed.ToString("0.00") + " > " + stage.station.maxDockSpeed.ToString("0.00");
+                    reason = "DOCK V  " + s.arrivalSpeed.ToString("0.00") + "  >  LIMIT " + s.dockSpeedLimit.ToString("0.00");
+                    break;
                 case FlightStatus.Lost:
-                    return "LOST IN DEEP SPACE";
+                    string vertical = (s.exitSide & ExitSide.North) != 0 ? "N" : (s.exitSide & ExitSide.South) != 0 ? "S" : "";
+                    string horizontal = (s.exitSide & ExitSide.East) != 0 ? "E" : (s.exitSide & ExitSide.West) != 0 ? "W" : "";
+                    reason = "OUT OF BOUNDS  " + vertical + horizontal + "  /  T+" + s.FlightTime.ToString("0.00") + "s";
+                    break;
                 case FlightStatus.Timeout:
-                    return "SIGNAL LOST  (" + stage.maxFlightTime.ToString("0") + "s)";
+                    reason = "TIME LIMIT  " + s.FlightTime.ToString("0.00") + "s";
+                    break;
                 default:
                     return "";
             }
+            if (!s.hasClosestApproach) return reason;
+            return reason + "\nCLOSEST APPROACH  " + System.Math.Sqrt(s.closestStationDistanceSquared).ToString("0.00")
+                + "  /  T+" + s.closestFlightTime.ToString("0.00") + "s";
         }
 
         public static string KindName(BodyKind kind)

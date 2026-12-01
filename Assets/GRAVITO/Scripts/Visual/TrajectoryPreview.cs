@@ -10,7 +10,7 @@ namespace Gravito
     /// without the burn. Also draws the last real flight (ghost), the burn node and the end marker.
     /// </summary>
     [DefaultExecutionOrder(80)]
-    public class TrajectoryPreview : MonoBehaviour
+    public partial class TrajectoryPreview : MonoBehaviour
     {
         public static TrajectoryPreview Instance { get; private set; }
 
@@ -35,6 +35,7 @@ namespace Gravito
         private LineRenderer nodeArrow;
         private LineRenderer endMarkA;
         private LineRenderer endMarkB;
+        private LineRenderer closestMark;
         private Transform endRing;
         private Material endRingMaterial;
 
@@ -81,6 +82,9 @@ namespace Gravito
             endMarkB = VisualLibrary.CreateLine("EndX2", transform, red, 0.07f, false);
             endMarkA.positionCount = 2;
             endMarkB.positionCount = 2;
+            closestMark = VisualLibrary.CreateLine("ClosestApproach", transform,
+                VisualLibrary.AdditiveVertexColor(VisualLibrary.Gold, 1.8f), 0.04f, true);
+            closestMark.positionCount = 4;
             endRingMaterial = VisualLibrary.AdditiveRadial(VisualLibrary.Green, 1.8f, 1.2f, 1f);
             endRing = VisualLibrary.CreateMeshObject("EndRing", transform, VisualLibrary.QuadMesh, endRingMaterial).transform;
             HideMarkers();
@@ -92,6 +96,7 @@ namespace Gravito
             nodeArrow.enabled = false;
             endMarkA.enabled = false;
             endMarkB.enabled = false;
+            closestMark.enabled = false;
             endRing.gameObject.SetActive(false);
         }
 
@@ -133,7 +138,7 @@ namespace Gravito
             StageDefinition st = m.Stage;
             FlightPlan coastPlan = m.Plan;
             coastPlan.burnTime = -1f;
-            FlightSim.Simulate(m.World, st.launch.position, coastPlan, st.previewSeconds, CoastSamples, sampleEvery);
+            FlightState coastEnd = FlightSim.Simulate(m.World, st.launch.position, coastPlan, st.previewSeconds, CoastSamples, sampleEvery);
 
             if (m.Plan.HasBurn)
             {
@@ -144,7 +149,7 @@ namespace Gravito
             {
                 PlanSamples.Clear();
                 PlanSamples.AddRange(CoastSamples);
-                PlanEnd = FlightSim.Simulate(m.World, st.launch.position, coastPlan, st.previewSeconds, null, sampleEvery);
+                PlanEnd = coastEnd;
                 HasBurnNode = false;
             }
             PredictedBeacons = PlanEnd.beacons;
@@ -231,6 +236,17 @@ namespace Gravito
             bool crash = PlanEnd.status == FlightStatus.Crashed;
             bool dock = PlanEnd.status == FlightStatus.Docked;
             bool tooFast = PlanEnd.status == FlightStatus.TooFast;
+            // At station contact the end ring already marks the approach. Misses get a gold diamond.
+            closestMark.enabled = PlanEnd.hasClosestApproach && !dock && !tooFast;
+            if (closestMark.enabled)
+            {
+                Vector2 p = PlanEnd.closestProbePosition;
+                const float radius = 0.18f;
+                closestMark.SetPosition(0, GravityFieldSurface.ToSurface(p + new Vector2(0f, radius), lift + 0.04f));
+                closestMark.SetPosition(1, GravityFieldSurface.ToSurface(p + new Vector2(radius, 0f), lift + 0.04f));
+                closestMark.SetPosition(2, GravityFieldSurface.ToSurface(p - new Vector2(0f, radius), lift + 0.04f));
+                closestMark.SetPosition(3, GravityFieldSurface.ToSurface(p - new Vector2(radius, 0f), lift + 0.04f));
+            }
             endMarkA.enabled = crash;
             endMarkB.enabled = crash;
             endRing.gameObject.SetActive(dock || tooFast);

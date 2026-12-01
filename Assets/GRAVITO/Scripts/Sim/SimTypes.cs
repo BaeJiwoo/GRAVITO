@@ -144,6 +144,12 @@ namespace Gravito.Sim
         Timeout
     }
 
+    [Flags]
+    public enum ExitSide
+    {
+        None = 0, West = 1, East = 2, South = 4, North = 8
+    }
+
     /// <summary>Everything the player decides before launch.</summary>
     [Serializable]
     public struct FlightPlan
@@ -195,6 +201,15 @@ namespace Gravito.Sim
 
         /// <summary>Speed relative to the station when touching it.</summary>
         public float arrivalSpeed;
+        public float dockSpeedLimit;
+        public string hitBodyName;
+        public ExitSide exitSide;
+
+        /// <summary>Closest fixed-step sample to the station center at that sample's world time.</summary>
+        public bool hasClosestApproach;
+        public float closestStationDistanceSquared;
+        public float closestFlightTime;
+        public Vector2 closestProbePosition;
 
         public float FlightTime
         {

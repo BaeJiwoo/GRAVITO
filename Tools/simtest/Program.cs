@@ -9,6 +9,7 @@ public static class Program
         {
             case "tests":
                 int failures = SimTests.Run();
+                failures += FlightFeedbackTests.Run();
                 failures += RoamingTests.Run();
                 return failures == 0 ? 0 : 1;
             default:

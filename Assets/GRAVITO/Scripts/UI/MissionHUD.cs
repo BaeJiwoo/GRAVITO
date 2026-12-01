@@ -45,6 +45,7 @@ namespace Gravito
         private readonly FuiGlyph[] chipMarks = new FuiGlyph[3];
         private readonly Text[] chipTexts = new Text[3];
         private Text hintText;
+        private FuiFrame failureReportFrame;
 
         // aim panel
         private RectTransform aimGroup;
@@ -283,6 +284,13 @@ namespace Gravito
 
             BuildTopBar();
 
+            failureReportFrame = UIFactory.Frame("FailureReport", safe, UIFactory.Panel, UIFactory.Warn, Fui.TL | Fui.BR);
+            failureReportFrame.raycastTarget = false;
+            RectTransform report = RT(failureReportFrame);
+            report.anchorMin = report.anchorMax = report.pivot = new Vector2(0.5f, 1f);
+            report.anchoredPosition = new Vector2(0f, -(Margin + TopBarHeight + 8f));
+            report.sizeDelta = new Vector2(ColumnWidth, 100f);
+            failureReportFrame.gameObject.SetActive(false);
             hintText = UIFactory.WrapText("Hint", safe, "", 30, TextAnchor.UpperCenter, UIFactory.TextDim);
             RectTransform h = RT(hintText);
             h.anchorMin = new Vector2(0.5f, 1f);
@@ -1118,7 +1126,11 @@ namespace Gravito
         {
             string text;
             Color color = UIFactory.TextDim;
-            if (failHint != null && (m.State == MissionState.Result || Time.unscaledTime < failHintUntil))
+            bool showFailure = failHint != null && (m.State == MissionState.Result ||
+                (m.State == MissionState.Aiming && Time.unscaledTime < failHintUntil));
+            if (failureReportFrame.gameObject.activeSelf != showFailure)
+                failureReportFrame.gameObject.SetActive(showFailure);
+            if (showFailure)
             {
                 text = failHint;
                 color = UIFactory.Warn;

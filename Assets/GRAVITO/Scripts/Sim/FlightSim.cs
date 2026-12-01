@@ -112,6 +112,38 @@ namespace Gravito.Sim
 
         private static void CheckEvents(SimWorld w, ref FlightState s)
         {
+            CheckFlightStatus(w, ref s);
+            // Sample the committed position, including the exit (never the gap) of a wormhole jump.
+            if (w.station != null)
+            {
+                float distanceSquared = (s.position - w.StationPosition).sqrMagnitude;
+                if (!s.hasClosestApproach || distanceSquared < s.closestStationDistanceSquared)
+                {
+                    s.hasClosestApproach = true;
+                    s.closestStationDistanceSquared = distanceSquared;
+                    s.closestFlightTime = s.FlightTime;
+                    s.closestProbePosition = s.position;
+                }
+            }
+            if (s.status == FlightStatus.Crashed)
+            {
+                s.hitBodyName = w.bodies[s.hitIndex].name;
+            }
+            else if (s.status == FlightStatus.Docked || s.status == FlightStatus.TooFast)
+            {
+                s.dockSpeedLimit = w.station.maxDockSpeed;
+            }
+            else if (s.status == FlightStatus.Lost)
+            {
+                if (s.position.x <= w.boundsMin.x - w.boundsMargin) s.exitSide |= ExitSide.West;
+                if (s.position.x >= w.boundsMax.x + w.boundsMargin) s.exitSide |= ExitSide.East;
+                if (s.position.y <= w.boundsMin.y - w.boundsMargin) s.exitSide |= ExitSide.South;
+                if (s.position.y >= w.boundsMax.y + w.boundsMargin) s.exitSide |= ExitSide.North;
+            }
+        }
+
+        private static void CheckFlightStatus(SimWorld w, ref FlightState s)
+        {
             Vector2 p = s.position;
 
             int hit = w.HitBody(p);
