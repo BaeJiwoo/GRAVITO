@@ -7,14 +7,17 @@ namespace Gravito
     public partial class TrajectoryPreview
     {
         private static readonly Color AnswerTint = new Color(0.77f, 0.46f, 1f, 0.65f);
+        private static readonly Color PersonalTint = new Color(0.45f, 1f, 0.58f, 0.47f);
         private static readonly Vector2[] RingUnit = BuildRing();
         private readonly List<LineRenderer> guideRings = new List<LineRenderer>();
         private Material guideRingMaterial;
         private LinePool playbackLines;
         private Transform answerProbe;
+        private Transform personalProbe;
         private int lastPlaybackVersion = -1;
         private int lastGuidancePlan = -1;
         private int lastGuidanceTier = -1;
+        private ReplayMetric lastGuidanceMetric;
         private float playbackStarted;
         private bool wasGuiding;
 
@@ -33,7 +36,7 @@ namespace Gravito
         {
             if (!aiming && !wasGuiding) return;
             bool redraw = aiming != wasGuiding || mission.PlanVersion != lastGuidancePlan ||
-                mission.HintTier != lastGuidanceTier;
+                mission.HintTier != lastGuidanceTier || mission.PersonalGhostMetric != lastGuidanceMetric;
             if (aiming && (!wasGuiding || mission.HintPlaybackVersion != lastPlaybackVersion))
             {
                 playbackStarted = Time.time;
@@ -41,22 +44,26 @@ namespace Gravito
             }
             wasGuiding = aiming;
             var answer = aiming && mission.HintTier >= 3 ? mission.AnswerGhostSamples : null;
+            var personal = aiming && mission.CanShowPersonalGhost ? mission.PersonalGhostSamples : null;
             // During aiming the surface stays at the selected launch window. Only the replay dots move.
             if (redraw)
             {
                 lastGuidancePlan = mission.PlanVersion;
                 lastGuidanceTier = mission.HintTier;
+                lastGuidanceMetric = mission.PersonalGhostMetric;
                 DrawHintRegions(aiming && mission.HintTier >= 2 ? mission.HintRegions : null);
-                if (playbackLines == null && (answer != null && answer.Count > 0))
+                if (playbackLines == null && ((answer != null && answer.Count > 0) || (personal != null && personal.Count > 0)))
                     playbackLines = new LinePool(transform, "ReplayGhost", 0.9f, 0.55f, 0f, false);
                 if (playbackLines != null)
                 {
                     playbackLines.Begin();
                     DrawPlaybackPath(answer, AnswerTint);
+                    DrawPlaybackPath(personal, PersonalTint);
                     playbackLines.End();
                 }
             }
             AnimateProbe(answer, AnswerTint, "AnswerProbe", ref answerProbe);
+            AnimateProbe(personal, PersonalTint, "PersonalBestProbe", ref personalProbe);
         }
 
         private const float PlaybackHeight = 0.105f;

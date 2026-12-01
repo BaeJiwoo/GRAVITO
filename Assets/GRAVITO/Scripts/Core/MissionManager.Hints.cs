@@ -12,6 +12,11 @@ namespace Gravito
         public readonly List<PathSample> AnswerGhostSamples = new List<PathSample>();
         public readonly List<HintRegion> HintRegions = new List<HintRegion>();
 
+        public bool CanShowPersonalGhost
+        {
+            get { return PersonalGhostSamples.Count > 0 && (!PersonalGhostRequiresHint || HintTier >= 3); }
+        }
+
         private void ResetHints()
         {
             HintTier = 0;

@@ -313,6 +313,7 @@ namespace Gravito
 
             BuildBriefing();
             BuildResult();
+            BuildReplayChoices();
             BuildSelect();
             BuildPauseMenu();
         }
@@ -1026,6 +1027,7 @@ namespace Gravito
             resultStatValues[0].text = f.FlightTime.ToString("0.0") + "s";
             resultStatValues[1].text = f.arrivalSpeed.ToString("0.00");
             resultStatValues[2].text = m.Attempts.ToString("00");
+            RefreshReplayChoices(m);
             nextText.text = m.HasNextStage ? "NEXT" : (m.StageIndex == StageLibrary.Count - 1 ? "SANDBOX" : "MISSIONS");
         }
 

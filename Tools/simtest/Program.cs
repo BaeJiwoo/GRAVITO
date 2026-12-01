@@ -12,6 +12,7 @@ public static class Program
                 failures += FlightFeedbackTests.Run();
                 failures += HintTests.Run();
                 failures += CampaignSaveTests.Run();
+                failures += ReplayTests.Run();
                 failures += RoamingTests.Run();
                 return failures == 0 ? 0 : 1;
             default:

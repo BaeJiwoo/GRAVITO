@@ -225,6 +225,7 @@ namespace Gravito
             LastObjectives = new bool[stage.objectives.Count];
             fastForward = false;
             RebuildWorld();
+            LoadPersonalReplays();
 
             plan = new FlightPlan
             {
@@ -616,7 +617,7 @@ namespace Gravito
                 LastStars = HintGuide.AwardStars(LastStars, HintTier);
                 if (!Stage.isSandbox)
                 {
-                    LastNewRecord = Progress.RecordStars(Stage.id, LastStars);
+                    LastNewRecord = Progress.RecordDock(Stage.id, LastStars, RecordPersonalReplay());
                 }
             }
             else
