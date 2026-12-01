@@ -80,3 +80,15 @@ Editor         GravitoBootstrap(씬 생성), DevHarness(검증용 원격 명령�
 | `Tools/stubcheck/check.sh` | Unity API 스텁으로 전체 C# 타입 검사 |
 | `Editor/DevHarness` | `Temp/gravito_cmd.txt`(refresh/play/stop/shot/tick/bootstrap…)로 에디터 원격 조작, 컴파일·콘솔 로그를 `Logs/gravito_*.log`로 기록. 끄려면 `Temp/gravito_harness_off` 생성 |
 | `DevPlayCommands` | 플레이 중 `Temp/gravito_play.txt`(stage/aim/window/anchor/burn/launch…)로 스크립트 플레이, 결과를 `Logs/gravito_play.log`에 기록 (에디터 전용) |
+
+Windows PowerShell 5.1 이상에서는 Unity에 포함된 Mono를 사용해 같은 시뮬레이터를 실행할 수 있다.
+별도의 Mono 설치는 필요하지 않으며, Unity Hub의 기본 설치 경로에서 프로젝트 버전의 에디터를 찾는다.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File Tools/simtest/run.ps1 tests
+powershell -NoProfile -ExecutionPolicy Bypass -File Tools/simtest/run.ps1 verify
+powershell -NoProfile -ExecutionPolicy Bypass -File Tools/simtest/run.ps1 rules
+powershell -NoProfile -ExecutionPolicy Bypass -File Tools/simtest/run.ps1 search 1-1 20000 1
+```
+
+Unity를 다른 위치에 설치했다면 실행 전에 `$env:GRAVITO_UNITY_EDITOR`에 해당 버전의 `Editor` 폴더 경로를 지정한다.
