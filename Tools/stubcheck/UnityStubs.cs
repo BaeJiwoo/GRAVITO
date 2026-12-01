@@ -824,6 +824,8 @@ namespace UnityEngine
     public static class PlayerPrefs
     {
         public static int GetInt(string k, int d) { return d; }
+        public static string GetString(string k, string d) { return d; }
+        public static void SetString(string k, string v) { }
         public static void SetInt(string k, int v) { }
         public static void DeleteKey(string k) { }
         public static void Save() { }

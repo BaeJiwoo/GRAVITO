@@ -26,9 +26,10 @@ $sources = @(
     Get-ChildItem -Path (Join-Path $root 'Tools/simtest/*.cs')
     Get-ChildItem -Path (Join-Path $root 'Assets/GRAVITO/Scripts/Sim/*.cs')
     Get-ChildItem -Path (Join-Path $root 'Assets/GRAVITO/Scripts/Data/*.cs')
+    Get-Item -LiteralPath (Join-Path $root 'Assets/GRAVITO/Scripts/Core/CampaignSave.cs')
 ) | ForEach-Object { $_.FullName }
 
-& $mono $compiler '-nologo' '-optimize+' '-langversion:7.2' "-out:$output" $sources
+& $mono $compiler '-nologo' '-optimize+' '-langversion:7.2' '-r:System.Runtime.Serialization' "-out:$output" $sources
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & $mono $output @args
 exit $LASTEXITCODE

@@ -3,6 +3,7 @@
 set -e
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 OUT="$ROOT/Tools/simtest/out"; mkdir -p "$OUT"
-mcs -nologo -optimize+ -langversion:7.2 -out:"$OUT/simtest.exe" \
+mcs -nologo -optimize+ -langversion:7.2 -r:System.Runtime.Serialization -out:"$OUT/simtest.exe" \
+  "$ROOT/Assets/GRAVITO/Scripts/Core/CampaignSave.cs" \
   "$ROOT"/Tools/simtest/*.cs "$ROOT"/Assets/GRAVITO/Scripts/Sim/*.cs "$ROOT"/Assets/GRAVITO/Scripts/Data/*.cs
 mono "$OUT/simtest.exe" "$@"

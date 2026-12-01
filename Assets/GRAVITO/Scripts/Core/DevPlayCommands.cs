@@ -10,7 +10,7 @@ namespace Gravito
     /// Editor-only scripted play for automated checks (inert in player builds).
     /// Reads "Temp/gravito_play.txt" while playing; one command per line:
     ///   stage &lt;index|id&gt; | start | briefing | aim &lt;deg&gt; &lt;power&gt; | window &lt;t&gt; | anchor &lt;x&gt; &lt;y&gt; |
-    ///   push &lt;x&gt; &lt;y&gt; | burn &lt;t&gt; | clearburn | reset | mode &lt;aim|anchor|burn|push&gt; | launch | retry |
+    ///   push &lt;x&gt; &lt;y&gt; | burn &lt;t&gt; | clearburn | reset | hint | mode &lt;aim|anchor|burn|push&gt; | launch | retry |
     ///   abort | next | ff &lt;0|1&gt; | select &lt;0|1&gt; | wait &lt;seconds&gt; | waitflight
     /// (Screenshots: use the editor harness command "shot" in Temp/gravito_cmd.txt.)
     /// Flight results are appended to "Logs/gravito_play.log".
@@ -107,7 +107,7 @@ namespace Gravito
                         else
                         {
                             int index;
-                            m.LoadStage(int.TryParse(a[1], out index) ? index : StageLibrary.IndexOf(a[1]));
+                            m.LoadEditorStage(int.TryParse(a[1], out index) ? index : StageLibrary.IndexOf(a[1]));
                         }
                         break;
                     case "start": m.BeginAiming(); break;

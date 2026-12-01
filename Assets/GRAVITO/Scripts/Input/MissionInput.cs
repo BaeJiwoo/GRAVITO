@@ -47,6 +47,17 @@ namespace Gravito
             {
                 return;
             }
+            if (Input.GetKeyDown(KeyCode.P) || (m.Paused && Input.GetKeyDown(KeyCode.Escape)))
+            {
+                if (MissionHUD.Instance != null) MissionHUD.Instance.TogglePauseMenu();
+                PointerUp();
+                return;
+            }
+            if (m.Paused)
+            {
+                if (pointerActive) PointerUp();
+                return;
+            }
             HandleKeyboard(m);
             if (Input.touchCount > 0)
             {
@@ -62,9 +73,10 @@ namespace Gravito
 
         private static void HandleKeyboard(MissionManager m)
         {
-            bool shift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
-            float angleStep = shift ? 0.1f : 0.5f;
-            float powerStep = shift ? 0.002f : 0.01f;
+            bool fine = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift) ||
+                (MissionHUD.Instance != null && MissionHUD.Instance.FineMode);
+            float angleStep = fine ? 0.1f : 0.5f;
+            float powerStep = fine ? 0.002f : 0.01f;
 
             if (Input.GetKeyDown(KeyCode.LeftArrow)) m.NudgeAngle(angleStep);
             if (Input.GetKeyDown(KeyCode.RightArrow)) m.NudgeAngle(-angleStep);
@@ -72,8 +84,8 @@ namespace Gravito
             if (Input.GetKeyDown(KeyCode.DownArrow)) m.NudgePower(-powerStep);
             if (m.Stage.timingWindow)
             {
-                if (Input.GetKeyDown(KeyCode.Comma)) m.SetLaunchTime((float)m.Plan.launchTime - (shift ? 0.02f : 0.1f));
-                if (Input.GetKeyDown(KeyCode.Period)) m.SetLaunchTime((float)m.Plan.launchTime + (shift ? 0.02f : 0.1f));
+                if (Input.GetKeyDown(KeyCode.Comma)) m.SetLaunchTime((float)m.Plan.launchTime - (fine ? 0.02f : 0.1f));
+                if (Input.GetKeyDown(KeyCode.Period)) m.SetLaunchTime((float)m.Plan.launchTime + (fine ? 0.02f : 0.1f));
             }
 
             if (Input.GetKeyDown(KeyCode.Alpha1)) m.SetMode(ToolMode.Aim);
@@ -92,7 +104,11 @@ namespace Gravito
             if (Input.GetKeyDown(KeyCode.Escape) && m.State == MissionState.Flying) m.Abort();
             if (Input.GetKeyDown(KeyCode.F) && m.State == MissionState.Flying) m.FastForward = !m.FastForward;
             if (Input.GetKeyDown(KeyCode.Delete) || Input.GetKeyDown(KeyCode.Backspace)) m.RemoveSelected();
-            if (Input.GetKeyDown(KeyCode.N) && m.LastDocked && m.State == MissionState.Result) m.LoadNext();
+            if (Input.GetKeyDown(KeyCode.N) && m.LastDocked && m.State == MissionState.Result)
+            {
+                if (MissionHUD.Instance != null) MissionHUD.Instance.AdvanceFromResult();
+                else m.LoadNext();
+            }
         }
 
         // ------------------------------------------------------------------ pointer plumbing

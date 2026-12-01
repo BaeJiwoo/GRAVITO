@@ -13,7 +13,7 @@ namespace Gravito
     /// flight panel, briefing, flight report and mission select. Reports its screen coverage to CameraRig.
     /// </summary>
     [DefaultExecutionOrder(100)]
-    public class MissionHUD : MonoBehaviour
+    public partial class MissionHUD : MonoBehaviour
     {
         public static MissionHUD Instance { get; private set; }
 
@@ -97,6 +97,8 @@ namespace Gravito
         private int shownFlightTenths = -1;
         private int shownBeacons = -1;
         private string shownHint;
+        private float lastHintArrivalSpeed = -1f;
+        private string speedWarning;
         private int shownVersion = -1;
         private bool shownFine = true;
         private float failHintUntil;
@@ -122,6 +124,7 @@ namespace Gravito
 
         private void Start()
         {
+            fineMode = Progress.FineDefault;
             EnsureEventSystem();
             BuildCanvas();
             MissionManager m = MissionManager.Instance;
@@ -311,6 +314,7 @@ namespace Gravito
             BuildBriefing();
             BuildResult();
             BuildSelect();
+            BuildPauseMenu();
         }
 
         private void BuildTopBar()
@@ -331,7 +335,7 @@ namespace Gravito
             FuiFrame menuFrame;
             Button menu = GlyphButton(topBar, "Menu", FuiGlyphKind.Menu, Fui.TL | Fui.BR, out menuFrame);
             TL(RT(menuFrame), 20f, 22f, 110f, 106f);
-            menu.onClick.AddListener(() => ShowSelect(true));
+            menu.onClick.AddListener(() => ShowPauseMenu(true));
 
             titleText = UIFactory.Text("Title", topBar, "", 40, TextAnchor.MiddleLeft, UIFactory.TextMain);
             titleText.fontStyle = FontStyle.Bold;
@@ -653,6 +657,7 @@ namespace Gravito
         {
             RectTransform panel;
             briefing = Overlay("Briefing", "MISSION BRIEFING", out briefingContent, out panel, 960f, 1230f);
+            AddOverlayMenuButton(panel);
         }
 
         private void FillBriefing(StageDefinition st)
@@ -763,6 +768,7 @@ namespace Gravito
         {
             RectTransform panel;
             result = Overlay("Result", "FLIGHT REPORT", out resultContent, out panel, 900f, 1040f);
+            AddOverlayMenuButton(panel);
             resultTitle = UIFactory.Text("Title", resultContent, "DOCKED", 74, TextAnchor.MiddleCenter, UIFactory.Green);
             resultTitle.fontStyle = FontStyle.Bold;
             TL(RT(resultTitle), 0f, 18f, 900f, 96f);
@@ -805,7 +811,7 @@ namespace Gravito
 
             Button next = MakeButton(resultContent, "NEXT", 40, true, Fui.TR | Fui.BR, out nextText, out f);
             BottomCenter(RT(f), 14f, 54f, 340f, 124f, 0f);
-            next.onClick.AddListener(() => MissionManager.Instance.LoadNext());
+            next.onClick.AddListener(AdvanceFromResult);
         }
 
         private void BuildSelect()
@@ -834,11 +840,13 @@ namespace Gravito
             {
                 bool sandbox = i == StageLibrary.Count;
                 StageDefinition st = sandbox ? StageLibrary.Sandbox() : StageLibrary.Get(i);
+                bool unlocked = sandbox || Progress.IsUnlocked(i);
                 int index = i;
                 bool current = m != null && (sandbox ? m.StageIndex < 0 : m.StageIndex == i);
                 Text label;
                 FuiFrame bg;
                 Button b = MakeButton(selectContent, "", 10, false, i % 2 == 0 ? Fui.TL | Fui.BR : Fui.TR | Fui.BL, out label, out bg);
+                b.interactable = unlocked;
                 bg.Set(current ? new Color(0.3f, 0.95f, 1f, 0.16f) : ChipFill, st.isHard ? UIFactory.Warn : current ? UIFactory.Accent : UIFactory.LineDim);
                 if (current)
                 {
@@ -863,7 +871,10 @@ namespace Gravito
                 Text name = UIFactory.Text("Name", bg.transform, st.title, 32, TextAnchor.MiddleLeft, UIFactory.TextMain);
                 name.fontStyle = FontStyle.Bold;
                 TL(RT(name), 150f, 10f, 520f, 54f);
-                Text concept = UIFactory.Text("Concept", bg.transform, st.concept, 23, TextAnchor.MiddleLeft, UIFactory.TextDim);
+                string detail = unlocked ? st.concept : (st.isHard
+                    ? "LOCKED · 일반 임무 도킹 + 별 " + CampaignSave.DefaultHardUnlockStars + "개"
+                    : "LOCKED · 이전 챕터 일반 임무를 클리어하세요");
+                Text concept = UIFactory.Text("Concept", bg.transform, detail, 23, TextAnchor.MiddleLeft, UIFactory.TextDim);
                 TL(RT(concept), 150f, 62f, 520f, 36f);
                 if (!sandbox)
                 {
@@ -889,9 +900,11 @@ namespace Gravito
         {
             if (show)
             {
+                pauseMenu.SetActive(false);
                 FillSelect();
             }
             select.SetActive(show);
+            MissionManager.Instance.SetPaused(show);
         }
 
         // ================================================================== events
@@ -900,6 +913,8 @@ namespace Gravito
         {
             MissionManager m = MissionManager.Instance;
             StageDefinition st = m.Stage;
+            pauseMenu.SetActive(false);
+            select.SetActive(false);
             titleText.text = st.code + "  //  " + st.title;
             subtitleText.text = (st.isSandbox ? "LAB" : "CH." + st.chapter) + "  ·  " + st.concept;
             int best = st.isSandbox ? 0 : Progress.GetStars(st.id);
@@ -1010,7 +1025,7 @@ namespace Gravito
             resultStatValues[0].text = f.FlightTime.ToString("0.0") + "s";
             resultStatValues[1].text = f.arrivalSpeed.ToString("0.00");
             resultStatValues[2].text = m.Attempts.ToString("00");
-            nextText.text = m.HasNextStage ? "NEXT" : (m.StageIndex < 0 ? "MISSIONS" : "SANDBOX");
+            nextText.text = m.HasNextStage ? "NEXT" : (m.StageIndex == StageLibrary.Count - 1 ? "SANDBOX" : "MISSIONS");
         }
 
         // ================================================================== per frame
@@ -1151,7 +1166,7 @@ namespace Gravito
             }
         }
 
-        private static string AimHint(MissionManager m)
+        private string AimHint(MissionManager m)
         {
             switch (m.Mode)
             {
@@ -1165,7 +1180,13 @@ namespace Gravito
                     TrajectoryPreview preview = TrajectoryPreview.Instance;
                     if (preview != null && preview.PlanEnd.status == FlightStatus.TooFast)
                     {
-                        return "이대로면 너무 빨라 도킹에 실패합니다 (" + preview.PlanEnd.arrivalSpeed.ToString("0.00") + ")";
+                        float arrivalSpeed = preview.PlanEnd.arrivalSpeed;
+                        if (speedWarning == null || arrivalSpeed != lastHintArrivalSpeed)
+                        {
+                            lastHintArrivalSpeed = arrivalSpeed;
+                            speedWarning = "이대로면 너무 빨라 도킹에 실패합니다 (" + arrivalSpeed.ToString("0.00") + ")";
+                        }
+                        return speedWarning;
                     }
                     return m.Stage.hint;
             }

@@ -35,7 +35,7 @@ namespace Gravito
     /// so the preview is exact. Gameplay never reads visual state.
     /// </summary>
     [DefaultExecutionOrder(-100)]
-    public class MissionManager : MonoBehaviour
+    public partial class MissionManager : MonoBehaviour
     {
         public static MissionManager Instance { get; private set; }
 
@@ -64,6 +64,7 @@ namespace Gravito
         public SimWorld World { get; private set; }
         public MissionState State { get; private set; }
         public ToolMode Mode { get; private set; }
+        public bool Paused { get; private set; }
 
         public FlightPlan Plan { get { return plan; } }
         public float Power { get; private set; }
@@ -147,7 +148,7 @@ namespace Gravito
             else
             {
                 int index = string.IsNullOrEmpty(startStageId) ? Progress.LastStageIndex : StageLibrary.IndexOf(startStageId);
-                LoadStage(Mathf.Clamp(index, 0, StageLibrary.Count - 1));
+                LoadStage(Progress.IsUnlocked(index) ? index : 0);
             }
         }
 
@@ -169,9 +170,21 @@ namespace Gravito
 
         public void LoadStage(int index)
         {
-            index = Mathf.Clamp(index, 0, StageLibrary.Count - 1);
+            if (!Progress.IsUnlocked(index)) return;
             Progress.LastStageIndex = index;
             Load(StageLibrary.Get(index), index);
+        }
+
+#if UNITY_EDITOR
+        internal void LoadEditorStage(int index)
+        {
+            if (index >= 0 && index < StageLibrary.Count) Load(StageLibrary.Get(index), index);
+        }
+#endif
+
+        public void RestartStage()
+        {
+            if (Stage != null) Load(Stage, StageIndex);
         }
 
         public void LoadSandbox()
@@ -181,7 +194,7 @@ namespace Gravito
 
         public bool HasNextStage
         {
-            get { return StageIndex >= 0 && StageIndex + 1 < StageLibrary.Count; }
+            get { return StageIndex >= 0 && Progress.IsUnlocked(StageIndex + 1); }
         }
 
         public void LoadNext()
@@ -198,6 +211,7 @@ namespace Gravito
 
         private void Load(StageDefinition stage, int index)
         {
+            Paused = false;
             Stage = stage;
             StageIndex = index;
             Anchors.Clear();
@@ -242,7 +256,13 @@ namespace Gravito
 
         private void ApplyTimeScale()
         {
-            Time.timeScale = State == MissionState.Flying && fastForward ? 2.5f : 1f;
+            Time.timeScale = Paused ? 0f : (State == MissionState.Flying && fastForward ? 2.5f : 1f);
+        }
+
+        public void SetPaused(bool paused)
+        {
+            Paused = paused;
+            ApplyTimeScale();
         }
 
         public void BeginAiming()
@@ -300,12 +320,13 @@ namespace Gravito
 
         public bool CanEditPlan
         {
-            get { return State == MissionState.Aiming || (State == MissionState.Result && !LastDocked); }
+            get { return !Paused && (State == MissionState.Aiming || (State == MissionState.Result && !LastDocked)); }
         }
 
         /// <summary>Editing the plan while a failure is shown jumps straight back to aiming.</summary>
         private bool BeginEdit()
         {
+            if (Paused) return false;
             if (State == MissionState.Result && !LastDocked)
             {
                 SetState(MissionState.Aiming);
@@ -536,7 +557,7 @@ namespace Gravito
 
         private void FixedUpdate()
         {
-            if (State != MissionState.Flying)
+            if (Paused || State != MissionState.Flying)
             {
                 return;
             }
@@ -609,7 +630,7 @@ namespace Gravito
 
         private void Update()
         {
-            if (State == MissionState.Result && !LastDocked)
+            if (!Paused && State == MissionState.Result && !LastDocked)
             {
                 failureTimer -= Time.unscaledDeltaTime;
                 if (failureTimer <= 0f)

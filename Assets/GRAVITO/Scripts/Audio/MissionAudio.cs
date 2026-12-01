@@ -92,6 +92,8 @@ namespace Gravito
 
         private void OnEnable()
         {
+            Progress.SettingsChanged += ApplyVolumes;
+            ApplyVolumes();
             RememberPlan();
             mission.StageLoaded += RememberPlan;
             mission.PlanChanged += OnPlanChanged;
@@ -108,6 +110,7 @@ namespace Gravito
 
         private void OnDisable()
         {
+            Progress.SettingsChanged -= ApplyVolumes;
             mission.StageLoaded -= RememberPlan;
             mission.PlanChanged -= OnPlanChanged;
             mission.StateChanged -= OnStateChanged;
@@ -117,6 +120,12 @@ namespace Gravito
             mission.FlightEnded -= OnFlightEnded;
             music.Stop();
             effects.Stop();
+        }
+
+        private void ApplyVolumes()
+        {
+            music.volume = 0.3f * Progress.MusicVolume;
+            effects.volume = 0.45f * Progress.EffectsVolume;
         }
 
         private void RememberPlan()
