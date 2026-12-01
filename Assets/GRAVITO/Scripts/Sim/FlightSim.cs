@@ -53,10 +53,8 @@ namespace Gravito.Sim
             }
             const float h = StepSeconds;
 
-            if (!s.burned && plan.HasBurn && s.step * h >= plan.burnTime)
-            {
-                ApplyBurn(ref s, plan.burnDeltaV);
-            }
+            if (s.burnCount < world.maxBurns && s.deltaVUsed < world.deltaVBudget)
+                ApplyDueBurns(world, ref s, plan);
 
             // Kick (half) - drift - kick (half), with the acceleration at the end cached for the next step.
             float vx = s.velocity.x + s.acceleration.x * (0.5f * h);
@@ -75,9 +73,28 @@ namespace Gravito.Sim
             CheckEvents(world, ref s);
         }
 
-        private static void ApplyBurn(ref FlightState s, float deltaV)
+        private static void ApplyDueBurns(SimWorld world, ref FlightState s, FlightPlan plan)
+        {
+            if (plan.burnSequence == null)
+            {
+                if (!s.burned && plan.HasBurn && s.FlightTime >= plan.burnTime)
+                    ApplyBurn(ref s, plan.burnDeltaV, world.deltaVBudget);
+                return;
+            }
+
+            int count = Math.Min(world.maxBurns, plan.burnSequence.Count);
+            while (s.burnCount < count && s.deltaVUsed < world.deltaVBudget)
+            {
+                BurnNode node = plan.burnSequence[s.burnCount];
+                if (node.flightTime > s.FlightTime) break;
+                ApplyBurn(ref s, node.deltaV, world.deltaVBudget);
+            }
+        }
+
+        private static void ApplyBurn(ref FlightState s, float deltaV, float budget)
         {
             s.burned = true;
+            s.burnCount++;
             float vx = s.velocity.x;
             float vy = s.velocity.y;
             float speed = (float)Math.Sqrt(vx * vx + vy * vy);
@@ -85,11 +102,11 @@ namespace Gravito.Sim
             {
                 return;
             }
+            float remaining = budget - s.deltaVUsed;
+            // Charge only delivered delta-v. Braking stops at zero speed, boosting stops at the budget.
+            deltaV = Math.Max(-Math.Min(speed, remaining), Math.Min(deltaV, remaining));
+            s.deltaVUsed = Math.Min(budget, s.deltaVUsed + Math.Abs(deltaV));
             float k = (speed + deltaV) / speed;
-            if (speed + deltaV < 0f)
-            {
-                k = 0f; // a brake cannot reverse the probe
-            }
             s.velocity = new Vector2(vx * k, vy * k);
         }
 

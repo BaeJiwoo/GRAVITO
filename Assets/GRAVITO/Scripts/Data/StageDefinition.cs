@@ -117,6 +117,14 @@ namespace Gravito
         }
     }
 
+    /// <summary>Explicit loss boundaries, independent of the camera's framing.</summary>
+    [Serializable]
+    public sealed class FlightBounds
+    {
+        public Vector2 min;
+        public Vector2 max;
+    }
+
     [Serializable]
     public class StageDefinition
     {
@@ -139,6 +147,8 @@ namespace Gravito
 
         public Vector2 viewMin = new Vector2(-4.5f, -8f);
         public Vector2 viewMax = new Vector2(4.5f, 8f);
+        /// <summary>When omitted, use the original view bounds plus the simulation's 2.5-unit margin.</summary>
+        public FlightBounds flightBounds;
 
         public LaunchDef launch = new LaunchDef();
         public List<BodyDef> bodies = new List<BodyDef>();
@@ -156,8 +166,11 @@ namespace Gravito
         public float anchorMu = 6f;
         public float anchorRadius = 0.22f;
 
-        /// <summary>0 or 1 burn.</summary>
+        /// <summary>Maximum maneuver nodes. Campaign stages allow zero or one.</summary>
         public int burns;
+
+        /// <summary>Total absolute velocity change available during a flight.</summary>
+        public float deltaVBudget = float.MaxValue;
 
         /// <summary>Positive = boost along velocity, negative = brake.</summary>
         public float burnDeltaV = 1f;
@@ -175,7 +188,7 @@ namespace Gravito
         /// <summary>
         /// Area the camera should frame: launch pad, station, beacons, wormholes and bodies (including
         /// their orbits), plus a margin, clamped to the view bounds. Visual only — the simulation keeps
-        /// using viewMin/viewMax for its "lost in space" bounds.
+        /// using its own loss bounds.
         /// </summary>
         public void ContentBounds(float margin, out Vector2 min, out Vector2 max)
         {
@@ -244,7 +257,12 @@ namespace Gravito
             {
                 all.AddRange(playerAnchors);
             }
-            SimWorld w = new SimWorld(all, beacons, wormholes, station, viewMin, viewMax);
+            Vector2 min = flightBounds == null ? viewMin : flightBounds.min;
+            Vector2 max = flightBounds == null ? viewMax : flightBounds.max;
+            SimWorld w = new SimWorld(all, beacons, wormholes, station, min, max);
+            if (flightBounds != null) w.boundsMargin = 0f;
+            w.maxBurns = burns;
+            w.deltaVBudget = deltaVBudget;
             w.maxFlightTime = maxFlightTime;
             return w;
         }

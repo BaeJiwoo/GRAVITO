@@ -160,9 +160,12 @@ namespace Gravito.Sim
         /// <summary>Burn strength: positive = along velocity (boost), negative = against it (brake).</summary>
         public float burnDeltaV;
 
+        /// <summary>Optional chronological maneuver plan. When present, replaces the single burn above.</summary>
+        public BurnSequence burnSequence;
+
         public bool HasBurn
         {
-            get { return burnTime >= 0f && burnDeltaV != 0f; }
+            get { return burnSequence != null ? burnSequence.Count > 0 : burnTime >= 0f && burnDeltaV != 0f; }
         }
     }
 
@@ -184,6 +187,8 @@ namespace Gravito.Sim
         public int hitIndex;
 
         public bool burned;
+        public int burnCount;
+        public float deltaVUsed;
         public uint beacons;
         public float wormholeCooldown;
         public int wormholeJumps;

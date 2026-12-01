@@ -8,7 +8,9 @@ public static class Program
         switch (mode)
         {
             case "tests":
-                return SimTests.Run();
+                int failures = SimTests.Run();
+                failures += RoamingTests.Run();
+                return failures == 0 ? 0 : 1;
             default:
                 return StageTools.Run(args);
         }

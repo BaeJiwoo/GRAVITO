@@ -23,6 +23,10 @@ namespace Gravito.Sim
         /// <summary>Extra room outside the view before the probe counts as lost.</summary>
         public float boundsMargin = 2.5f;
 
+        /// <summary>Maximum impulses and the sum of their absolute velocity changes.</summary>
+        public int maxBurns = 1;
+        public float deltaVBudget = float.MaxValue;
+
         /// <summary>Softening (world units) so the force stays finite at the center.</summary>
         public float softening = 0.05f;
 
